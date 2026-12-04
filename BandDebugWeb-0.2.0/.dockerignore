@@ -1,0 +1,5 @@
+.env
+.git
+/data
+/banddebugweb
+__pycache__

@@ -1,0 +1,44 @@
+# BandDebug Web API
+
+设备请求：`Authorization: Bearer $BD_DEVICE_TOKEN`。管理请求：Basic Auth；POST/DELETE 额外 `X-BandDebug-Admin: 1`（浏览器页面自动添加）。所有 JSON 时间戳毫秒，Lua 实际秒级精度。
+
+## 兼容前版设备接口
+
+- `GET /api/debug/script?runtime=js` 或 `lua` → `{"script_id":null}` 或 `{"script_id":"32位hex","name":"...","code":"...","runtime":"js","published_at":1796361600000}`。
+- `POST /api/debug/logs` → fsync 成功 `{"ok":true,"accepted":1,"duplicates":0}`；重传返回 `ok:true` 且 duplicates 增加。
+
+请求示例：
+
+```json
+{"source":"plugin","logs":[{"source":"plugin","run_id":"plugin-run-001","script_id":"system","seq":1,"timestamp":1796361600000,"level":"INFO","message":"HTTP response","data":{"status":200,"elapsed_ms":45,"request_id":"req-1"}}]}
+```
+
+source 仅 `lua`、`quickapp`、`plugin`；run_id 必须 1–160 ASCII 字母数字下划线或短横线；日志 script_id 还允许点号（内置测试 ID）；seq 正整数，JavaScript 安全整数。服务器补充 `received_at`。整个批次先校验再保存。HTTP 非 2xx 或 `ok` 不为 true 不得 ACK/删除日志。重复键采用首次已持久化的数据。
+
+## 管理接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | /api/debug/admin/scripts | JSON `{"runtime":"lua","name":"测试","code":"log('hello')"}` → 201 新脚本 |
+| GET | /api/debug/admin/scripts?runtime=lua | 最近 30 个版本 |
+| DELETE | /api/debug/admin/scripts?runtime=lua | 撤销当前发布 |
+| GET | /api/debug/logs | 过滤与分页，`{"logs":[...],"next_before":N}` |
+| GET | /api/debug/export | 同过滤条件下载全部 JSONL，按接收顺序 |
+| GET | /api/debug/stats | 总数、分来源数量、容量和写入错误状态 |
+| GET | /api/debug/templates | 内置测试脚本（59 项；含 id、name、runtime、category、code、expected、seconds、mode、note） |
+| GET | /healthz | 进程存活（非设备状态） |
+
+日志过滤参数：source、level、script_id、run_id（精确匹配），q（消息、data、ID 包含搜索，不区分大小写），limit（1–500，默认100），before（上页 next_before，0 表示最新）。export 不分页。
+
+Agent 发布示例：
+
+```sh
+curl -u "$BD_ADMIN_USER:$BD_ADMIN_PASSWORD" \
+  -H 'X-BandDebug-Admin: 1' -H 'Content-Type: application/json' \
+  -d '{"runtime":"lua","name":"Hello","code":"log(\"hello\")"}' \
+  https://xiaomi-watch.t.daozzg.com/api/debug/admin/scripts
+```
+
+错误响应统一 `{"ok":false,"error":"..."}`。400 参数错误，401 未授权，403 缺少管理请求头，405 方法错误，507 达到容量限制，503 存储异常。设备 token 无权读取历史日志或发布脚本。
+
+`GET /api/debug/templates` 仍返回数组。新增字段 `mode`：`safe`、`manual`、`probe`，表示测试操作类型而非机型兼容性。Web 一键发布复用 `POST /api/debug/admin/scripts`；设备 API 无变化。

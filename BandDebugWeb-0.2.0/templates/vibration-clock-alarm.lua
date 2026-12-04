@@ -1,0 +1,1 @@
+motor('CLOCK_ALARM')

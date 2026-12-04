@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quickapps:
+    name: QuickApp tests (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [BandDebug, BandDebugFace/quickapp]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ${{ matrix.project }}/package.json
+      # Unit tests use Node's built-in test runner and do not require the
+      # proprietary Vela build toolkit or signing material.
+      - run: npm test
+
+  lua-face:
+    name: Lua face tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.4 liblua5.4-0
+      - run: python3 BandDebugFace/tests/run_lua.py
+
+  web:
+    name: Web service tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: BandDebugWeb-0.2.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache-dependency-path: BandDebugWeb-0.2.0/go.mod
+      - run: go test ./...
+      - run: go build -trimpath -o banddebugweb .
+      - run: docker build --tag banddebugweb-ci .

@@ -1,0 +1,1 @@
+return test('vibrator.getSystemDefaultMode',function(){if(!api.vibrator||typeof api.vibrator.getSystemDefaultMode!=='function')throw Error('UNSUPPORTED');var v=api.vibrator.getSystemDefaultMode();log('return',v);return 'CALL_OK';});

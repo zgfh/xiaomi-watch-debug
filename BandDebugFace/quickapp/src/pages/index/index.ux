@@ -1,0 +1,101 @@
+<template>
+  <div class="root">
+    <text class="heading">BandDebug</text>
+    <text class="status">{{status}}</text>
+    <div class="row">
+      <text class="nav" onclick="prevPage">上一页</text>
+      <text class="page">{{pageTitle}}</text>
+      <text class="nav" onclick="nextPage">下一页</text>
+    </div>
+    <div class="panel" if="{{page === 0}}">
+      <text class="button" onclick="syncCode">同步代码</text>
+      <text class="small">{{scriptLabel}}</text>
+      <text class="small">{{scriptPreview}}</text>
+      <text class="button" onclick="executeCode">执行下载的 JS</text>
+      <text class="button" onclick="upload">上传日志</text>
+      <text class="button danger" onclick="stopRun">停止测试</text>
+    </div>
+    <div class="panel" if="{{page === 1}}">
+      <text class="button" onclick="safeTests">一键安全测试</text>
+      <text class="button" onclick="prevTest">上一个测试</text>
+      <text class="small">{{testLabel}}</text>
+      <text class="button" onclick="selectedTest">运行当前测试</text>
+      <text class="button" onclick="nextTest">下一个测试</text>
+      <text class="button danger" onclick="stopRun">停止测试</text>
+    </div>
+    <div class="panel" if="{{page === 2}}">
+      <text class="button" onclick="shortMotor">短震动</text>
+      <text class="button" onclick="longMotor">长震动</text>
+      <text class="button" onclick="motorYes">确认震动</text>
+      <text class="button" onclick="motorNo">没有震动</text>
+      <text class="button" onclick="sleepTest">息屏组合测试</text>
+      <text class="small">手动息屏约3分钟</text>
+    </div>
+    <div class="panel" if="{{page === 3}}">
+      <text class="small">{{logCount}}</text>
+      <text class="small">{{logText}}</text>
+      <div class="row"><text class="nav" onclick="olderLog">较早</text><text class="nav" onclick="newerLog">较新</text></div>
+      <text class="button" onclick="upload">上传日志</text>
+      <text class="button" onclick="refresh">刷新日志</text>
+    </div>
+    <div class="panel" if="{{page === 4}}">
+      <text class="small">{{transportText}}</text>
+      <text class="button" onclick="checkConnection">检测 BLE</text>
+      <text class="button" onclick="refresh">刷新状态</text>
+      <text class="button" onclick="upload">上传日志</text>
+    </div>
+    <div class="panel" if="{{page === 5}}">
+      <text class="button" onclick="syncLuaCode">下载 Lua 代码</text>
+      <text class="button" onclick="probeLuaPath">检测共享目录</text>
+      <text class="button" onclick="readLuaLogs">读取 Lua 日志</text>
+      <text class="small">{{luaInfo}}</text>
+      <text class="button" onclick="uploadLuaLogs">上传 Lua 日志</text>
+      <text class="small">返回表盘手动执行</text>
+    </div>
+  </div>
+</template>
+<style>
+.root { width: 336px; height: 100%; flex-direction: column; align-items: center; background-color: #101418; padding: 9px; }
+.heading { font-size: 32px; color: #61dfca; height: 42px; }
+.status { font-size: 18px; color: #aabdc6; width: 310px; height: 48px; }
+.row { flex-direction: row; justify-content: space-between; align-items: center; width: 310px; height: 48px; }
+.nav { color: #61dfca; font-size: 21px; padding: 7px; background-color: #22323b; border-radius: 8px; }
+.page { color: #ffffff; font-size: 22px; }
+.panel { flex-direction: column; width: 310px; align-items: center; }
+.button { width: 302px; height: 50px; margin-top: 6px; border-radius: 10px; background-color: #243945; color: #e4f4f7; font-size: 23px; text-align: center; }
+.danger { background-color: #563030; }
+.small { width: 302px; font-size: 17px; color: #c4d0d6; margin-top: 5px; }
+</style>
+<script>
+import { journal } from '../../common/logger.js'
+import { getScript, sendLogs, transportEvents } from '../../common/transport.js'
+import { runRemote, stop, isRunning, lifecycle, confirmMotor, finishIfIdle } from '../../common/runtime.js'
+import { tests, runTest, runSafe } from '../../common/tests.js'
+import { validateScript, safe } from '../../common/core.js'
+import { config } from '../../common/config.js'
+import { syncLua, probeLua, getLuaLogs, uploadLua } from '../../common/lua-bridge.js'
+let downloaded=null, busy=false, ticker=null, visible=false, initialising=null
+const titles=['远程代码','内置测试','震动/息屏','日志','通信','Lua 表盘']
+export default {
+  private: {page:0,pageTitle:'远程代码',status:'初始化',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',luaInfo:''},
+  onInit(){if(!initialising)initialising=journal.init().catch(e=>{initialising=null;throw e});initialising.then(()=>{this.status='就绪';this.refresh()}).catch(e=>{this.status='日志初始化失败: '+String(e);this.refresh()})},
+  onShow(){visible=true;lifecycle('show');this.refresh();if(ticker)clearInterval(ticker);ticker=setInterval(()=>{finishIfIdle();if(visible)this.refresh()},1000)},
+  onHide(){visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('hide')},
+  onDestroy(){visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('destroy');stop()},
+  prevPage(){this.page=(this.page+5)%6;this.refresh()},nextPage(){this.page=(this.page+1)%6;this.refresh()},
+  prevTest(){this.testIndex=(this.testIndex+tests.length-1)%tests.length;this.refresh()},nextTest(){this.testIndex=(this.testIndex+1)%tests.length;this.refresh()},
+  olderLog(){this.logIndex=Math.min(this.logIndex+1,Math.max(0,journal.records.length-1));this.refresh()},newerLog(){this.logIndex=Math.max(0,this.logIndex-1);this.refresh()},
+  refresh(){this.pageTitle=titles[this.page];this.testLabel=(this.testIndex+1)+'/'+tests.length+' '+tests[this.testIndex].name;this.logCount='待上传 '+journal.records.length+' 条 | 丢弃 '+journal.dropped;this.logIndex=Math.min(this.logIndex,Math.max(0,journal.records.length-1));const rec=journal.records[journal.records.length-1-this.logIndex];this.logText=rec?new Date(rec.timestamp).toLocaleTimeString()+' '+rec.level+' '+rec.message+'\n'+JSON.stringify(rec.data).slice(0,270):'暂无日志';const events=transportEvents();this.transportText=events.slice(-3).map(e=>e.message+' '+JSON.stringify(safe(e.data,160))).join('\n').slice(0,350)||'暂无通信';if(journal.error)this.status=journal.error;else if(isRunning())this.status='测试运行中';},
+  async action(fn, label){if(busy){this.status='操作进行中';return}busy=true;try{if(!journal.ready){if(!initialising)initialising=journal.init().catch(e=>{initialising=null;throw e});await initialising}this.status=label;const r=await fn();this.status='完成 '+(r===undefined?'':String(r));}catch(e){this.status='失败 '+JSON.stringify(safe(e,180));journal.add('ERROR','ui.action',e)}finally{busy=false;this.refresh()}},
+  syncLuaCode(){this.action(async()=>{if(isRunning())throw new Error('先停止测试');this.luaInfo=await syncLua();return this.luaInfo},'下载 Lua')},
+  probeLuaPath(){this.action(async()=>{this.luaInfo=String(await probeLua()).slice(0,100);return this.luaInfo},'检测共享目录')},
+  readLuaLogs(){this.action(async()=>{const records=await getLuaLogs();this.luaInfo='Lua '+records.length+' 条 / '+(records.length?records[records.length-1].message:'');return records.length},'读取 Lua')},
+  uploadLuaLogs(){this.action(async()=>{if(isRunning())throw new Error('先停止测试');const n=await uploadLua();this.luaInfo='已上传 '+n+' 条；返回表盘应用 ACK';return n},'上传 Lua')},
+  syncCode(){this.action(async()=>{if(isRunning())throw new Error('先停止测试');const s=await getScript();if(!s||s.script_id===null){downloaded=null;this.scriptLabel='无待执行代码';this.scriptPreview='';return}downloaded=validateScript(s,config.maxScriptChars);this.scriptLabel=downloaded.name+' / '+downloaded.script_id;this.scriptPreview=downloaded.code.slice(0,100);journal.add('INFO','script.downloaded',{id:downloaded.script_id,length:downloaded.code.length})},'下载中')},
+  executeCode(){this.action(()=>{if(!downloaded)throw new Error('请先同步代码');return runRemote(downloaded)},'执行 JS')},
+  upload(){this.action(()=>{if(isRunning())throw new Error('请等待或停止测试，避免干扰息屏');return journal.upload(sendLogs)},'上传中')},
+  safeTests(){this.action(()=>runSafe(),'批量测试')},selectedTest(){this.action(()=>runTest(tests[this.testIndex].id),'测试中')},
+  shortMotor(){this.action(()=>runTest('short'),'短震动')},longMotor(){this.action(()=>runTest('long'),'长震动')},sleepTest(){this.action(()=>runTest('sleep'),'息屏测试')},checkConnection(){this.action(()=>runTest('ble'),'检测蓝牙')},
+  motorYes(){confirmMotor('YES');this.refresh()},motorNo(){confirmMotor('NO');this.refresh()},stopRun(){stop();this.status='已请求停止';this.refresh()}
+}
+</script>

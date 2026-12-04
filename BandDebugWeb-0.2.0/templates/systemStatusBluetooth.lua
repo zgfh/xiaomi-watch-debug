@@ -1,0 +1,1 @@
+subscribe('systemStatusBluetooth',2)

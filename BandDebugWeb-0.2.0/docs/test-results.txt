@@ -1,0 +1,27 @@
+=== RUN   TestCatalogPublishEveryTemplate
+    catalog_test.go:36: all 59 templates published and retrieved unchanged
+--- PASS: TestCatalogPublishEveryTemplate (0.03s)
+=== RUN   TestAuth
+--- PASS: TestAuth (0.00s)
+=== RUN   TestScripts
+--- PASS: TestScripts (0.00s)
+=== RUN   TestLogAckAndDedup
+--- PASS: TestLogAckAndDedup (0.00s)
+=== RUN   TestPersistence
+--- PASS: TestPersistence (0.00s)
+=== RUN   TestFiltersPaginationExport
+--- PASS: TestFiltersPaginationExport (0.00s)
+=== RUN   TestLimits
+2026/12/04 12:57:47 storage error: storage limit reached; archive offline before continuing
+--- PASS: TestLimits (0.00s)
+=== RUN   TestInvalidInputs
+--- PASS: TestInvalidInputs (0.00s)
+=== RUN   TestPreviousLuaFixture
+    main_test.go:219: Accepted all 55 previous Lua fixture records
+--- PASS: TestPreviousLuaFixture (0.00s)
+PASS
+ok  	banddebugweb	0.054s
+Syntax checks passed: 59 templates
+Web JS syntax PASS
+Go standalone build PASS
+Browser interaction, Docker and physical-device testing not performed for 0.2.0.

@@ -1,0 +1,1 @@
+if(!api.vibrator||typeof api.vibrator.vibrate!=='function')throw Error('UNSUPPORTED');log('vibrate.request',{mode:'long'});var r=api.vibrator.vibrate({mode:'long'});log('vibrate.return',r);log('MANUAL','确认实际马达震动');

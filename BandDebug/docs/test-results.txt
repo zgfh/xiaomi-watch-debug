@@ -1,0 +1,50 @@
+TAP version 13
+# (node:1005) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///mnt/data/BandDebug/src/common/core.js is not specified and it doesn't parse as CommonJS.
+# Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+# To eliminate this warning, add "type": "module" to /mnt/data/BandDebug/package.json.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: native callback and return captured
+ok 1 - native callback and return captured
+  ---
+  duration_ms: 2.942454
+  type: 'test'
+  ...
+# Subtest: native failure and timeout
+ok 2 - native failure and timeout
+  ---
+  duration_ms: 11.55819
+  type: 'test'
+  ...
+# Subtest: script compiler, validate and circular log
+ok 3 - script compiler, validate and circular log
+  ---
+  duration_ms: 0.506919
+  type: 'test'
+  ...
+# Subtest: journal recovery and ACK retention
+ok 4 - journal recovery and ACK retention
+  ---
+  duration_ms: 1.361919
+  type: 'test'
+  ...
+# Subtest: journal fallback from corrupted slot
+ok 5 - journal fallback from corrupted slot
+  ---
+  duration_ms: 0.457465
+  type: 'test'
+  ...
+# Subtest: BLE response correlation and timeout
+ok 6 - BLE response correlation and timeout
+  ---
+  duration_ms: 22.019378
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 120.177934

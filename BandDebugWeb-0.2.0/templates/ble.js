@@ -1,0 +1,1 @@
+return test('interconnect.getReadyState',function(){if(!api.interconnect)throw Error('UNSUPPORTED');return call(api.interconnect.instance(),'getReadyState').then(function(d){log('readyState',d);return 'PASS_CALLBACK';});});

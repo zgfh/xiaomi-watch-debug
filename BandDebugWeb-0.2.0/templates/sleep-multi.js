@@ -1,0 +1,1 @@
+log('sleep.instructions','手动息屏，不要通信，约3分钟后恢复并上传');return Promise.all([10,30,60,180].map(function(s){var target=Date.now()+s*1000;log('timer.armed',{s:s,target:target});return sleep(s*1000).then(function(){var actual=Date.now();log('timer.callback',{s:s,target:target,actual:actual,delayMs:actual-target});});}));

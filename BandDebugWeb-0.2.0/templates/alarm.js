@@ -1,0 +1,1 @@
+var d=new Date(Date.now()+180000);return test('alarm.setAlarm',function(){return call('alarm','setAlarm',{hour:d.getHours(),minute:d.getMinutes(),message:'BandDebug',vibrate:true},90000).then(function(r){log('alarm.response',r);log('MANUAL','在系统中确认、测试并删除此闹钟');return 'MANUAL';});});

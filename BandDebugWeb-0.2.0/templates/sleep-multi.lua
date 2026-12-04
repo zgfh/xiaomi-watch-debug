@@ -1,0 +1,1 @@
+log('sleep.instructions','手动息屏，3分钟后恢复并上传');for _,s in ipairs({10,30,60,180}) do local sec=s;timer('sleep-'..sec,sec,function() log('deadline',{seconds=sec,actual=os.time()});end) end;subscribe('timeMinute',5)

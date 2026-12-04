@@ -1,0 +1,1 @@
+return new Promise(function(resolve){var n=0,start=Date.now();var id=setInterval(function(){n++;log('interval.tick',{n:n,actual:Date.now(),expected:start+n*2000});if(n===3){clearInterval(id);resolve('PASS_CALLBACK');}},2000);});

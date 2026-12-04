@@ -1,0 +1,20 @@
+services:
+  banddebug:
+    build: .
+    restart: unless-stopped
+    environment:
+      BD_ADMIN_USER: ${BD_ADMIN_USER:-admin}
+      BD_ADMIN_PASSWORD: ${BD_ADMIN_PASSWORD:?set BD_ADMIN_PASSWORD}
+      BD_DEVICE_TOKEN: ${BD_DEVICE_TOKEN:?set BD_DEVICE_TOKEN}
+      BD_MAX_STORE_MB: ${BD_MAX_STORE_MB:-128}
+    ports:
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ['CMD','wget','-q','-O','/dev/null','http://127.0.0.1:8080/healthz']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+volumes:
+  data:

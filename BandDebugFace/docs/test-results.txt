@@ -1,0 +1,85 @@
+SYNTAX OK config.lua
+SYNTAX OK journal.lua
+SYNTAX OK main.lua
+PASS journal recover, corrupt-slot fallback
+PASS ACK matches prefix, keeps new events and rejects stale ACK
+PASS full journal refuses silent eviction
+PASS mock UI loads, executes downloaded Lua manually
+PASS mock vibration, sleep callback with screen off, cancellation
+PASS mock data capture and page lifecycle
+
+> band-debug@0.1.0 test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# (node:1563) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///mnt/data/BandDebugFace/quickapp/src/common/forward-adapter.js is not specified and it doesn't parse as CommonJS.
+# Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+# To eliminate this warning, add "type": "module" to /mnt/data/BandDebugFace/quickapp/package.json.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: native callback and return captured
+ok 1 - native callback and return captured
+  ---
+  duration_ms: 1.867532
+  type: 'test'
+  ...
+# Subtest: native failure and timeout
+ok 2 - native failure and timeout
+  ---
+  duration_ms: 10.88549
+  type: 'test'
+  ...
+# Subtest: script compiler, validate and circular log
+ok 3 - script compiler, validate and circular log
+  ---
+  duration_ms: 0.592549
+  type: 'test'
+  ...
+# Subtest: journal recovery and ACK retention
+ok 4 - journal recovery and ACK retention
+  ---
+  duration_ms: 1.465719
+  type: 'test'
+  ...
+# Subtest: journal fallback from corrupted slot
+ok 5 - journal fallback from corrupted slot
+  ---
+  duration_ms: 0.515273
+  type: 'test'
+  ...
+# Subtest: BLE response correlation and timeout
+ok 6 - BLE response correlation and timeout
+  ---
+  duration_ms: 21.150021
+  type: 'test'
+  ...
+# (node:1564) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///mnt/data/BandDebugFace/quickapp/src/common/lua-protocol.js is not specified and it doesn't parse as CommonJS.
+# Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+# To eliminate this warning, add "type": "module" to /mnt/data/BandDebugFace/quickapp/package.json.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Lua script wire format and validation
+ok 7 - Lua script wire format and validation
+  ---
+  duration_ms: 2.354803
+  type: 'test'
+  ...
+# Subtest: Lua journal commit marker and ACK
+ok 8 - Lua journal commit marker and ACK
+  ---
+  duration_ms: 2.275113
+  type: 'test'
+  ...
+# Subtest: actual Lua 5.4 generated journal parses in JS
+ok 9 - actual Lua 5.4 generated journal parses in JS
+  ---
+  duration_ms: 0.787491
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 100.130808

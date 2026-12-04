@@ -1,0 +1,1 @@
+subscribe('weatherCurrentTemperature',2)
