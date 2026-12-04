@@ -12,12 +12,18 @@ permissions:
 
 jobs:
   quickapps:
-    name: QuickApp tests (${{ matrix.project }})
+    name: QuickApp build (${{ matrix.name }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        project: [BandDebug, BandDebugFace/quickapp]
+        include:
+          - name: BandDebug
+            project: BandDebug
+            artifact: banddebug-rpk
+          - name: BandDebug Face bridge
+            project: BandDebugFace/quickapp
+            artifact: banddebug-face-bridge-rpk
     defaults:
       run:
         working-directory: ${{ matrix.project }}
@@ -26,19 +32,65 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: ${{ matrix.project }}/package.json
-      # Unit tests use Node's built-in test runner and do not require the
-      # proprietary Vela build toolkit or signing material.
+      - run: npm install
       - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.project }}/dist/**/*.rpk
+          if-no-files-found: error
 
   lua-face:
-    name: Lua face tests
+    name: Lua face build
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.4 liblua5.4-0
       - run: python3 BandDebugFace/tests/run_lua.py
+      - name: Upload Lua face source
+        uses: actions/upload-artifact@v4
+        with:
+          name: banddebug-face-lua-source
+          path: BandDebugFace/app/lua/
+
+  face-package:
+    name: Native BandDebug Face package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile with native Mi-Create CLI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:RUNNER_TEMP 'mi-create-setup.exe'
+          $install = 'C:\MiCreate'
+          $output = Join-Path $PWD 'BandDebugFace\dist-windows'
+          $project = Join-Path $PWD 'BandDebugFace\BandDebugFace.fprj'
+          $buildLog = Join-Path $env:RUNNER_TEMP 'banddebug-face-build.log'
+          Invoke-WebRequest 'https://github.com/ooflet/Mi-Create/releases/download/v1.1.1/setup.exe' -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash.ToLower() -ne 'd5485e478c2fb53c28b673671e9da2d9550acfbf32e0c02596655679f1b7dee7') { throw 'compiler SHA-256 mismatch' }
+          $installer = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR=' + $install) -Wait -PassThru -NoNewWindow
+          if ($installer.ExitCode -ne 0) { throw "Mi-Create installer failed: $($installer.ExitCode)" }
+          $compiler = Get-ChildItem $install -Filter compile.exe -Recurse | Select-Object -First 1
+          if (-not $compiler) { throw 'compile.exe not found' }
+          New-Item -ItemType Directory -Force $output | Out-Null
+          New-Item -ItemType Directory -Force (Join-Path $PWD 'BandDebugFace\output') | Out-Null
+          Push-Location $compiler.DirectoryName
+          & $compiler.FullName -b $project $output 'BandDebugFace.face' '1461256429' 2>&1 | Tee-Object -FilePath $buildLog
+          Pop-Location
+          if ($LASTEXITCODE -ne 0) { throw "compile.exe failed: $LASTEXITCODE" }
+          $package = Join-Path $output 'BandDebugFace.face'
+          if (-not (Test-Path $package) -or (Get-Item $package).Length -le 0) { throw 'BandDebugFace.face was not generated' }
+          Get-FileHash $package -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: banddebug-face-windows-native
+          path: |
+            BandDebugFace/dist-windows/BandDebugFace.face
+            ${{ runner.temp }}/banddebug-face-build.log
+          if-no-files-found: warn
 
   web:
     name: Web service tests
@@ -55,3 +107,11 @@ jobs:
       - run: go test ./...
       - run: go build -trimpath -o banddebugweb .
       - run: docker build --tag banddebugweb-ci .
+      - run: docker save banddebugweb-ci | gzip > banddebugweb-ci.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: banddebug-web-linux-amd64
+          path: |
+            BandDebugWeb-0.2.0/banddebugweb
+            BandDebugWeb-0.2.0/banddebugweb-ci.tar.gz
+          if-no-files-found: error

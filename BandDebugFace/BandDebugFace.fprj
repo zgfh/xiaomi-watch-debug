@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-16" ?>
+<FaceProject DeviceType="367">
+    <Screen Title="BandDebug Face" Bitmap="preview.png">
+        <!-- The Lua root renders an opaque 336x480 diagnostic UI.  This
+             bitmap merely supplies the required project preview/background. -->
+        <Widget Shape="30" Name="Background" X="0" Y="0" Width="336" Height="480" Alpha="255" Visible_Src="0" Bitmap="background.png" />
+        <Widget Shape="34" Name="app_lua%2Fmain.lua" X="0" Y="0" Width="336" Height="480" Alpha="0" Visible_Src="0" />
+    </Screen>
+</FaceProject>
