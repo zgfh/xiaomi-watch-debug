@@ -50,3 +50,31 @@ async function showPairCode(rotate=false){
 $('pairWatch').onclick=()=>showPairCode(true)
 showPairCode()
 setInterval(()=>{if(!document.hidden)showPairCode()},15000)
+
+let requestBefore=0, requestGeneration=0
+async function loadRequests(older=false){
+  const generation=++requestGeneration
+  const q=new URLSearchParams({filter:$('requestFilter').value.trim(),errors:$('requestErrors').checked?'1':'0'})
+  if(older&&requestBefore)q.set('before',String(requestBefore))
+  try{
+    const result=await api('admin/requests?'+q)
+    if(generation!==requestGeneration)return
+    const list=$('requestRows');list.replaceChildren()
+    for(const row of result.rows){
+      const entry=document.createElement('details')
+      entry.append(element('summary',new Date(row.at).toLocaleString()+' · '+row.method+' '+row.path+' · HTTP '+row.status+' · '+row.ms+' ms · '+row.reason))
+      for(const [label,value] of Object.entries({'请求 ID':row.id,'查询参数':row.params,'请求 Header':row.request_headers,'请求 Body':row.request_body,'响应 Header':row.response_headers,'响应 Body':row.response_body})){
+        entry.append(element('strong',label),element('pre',typeof value==='string'?(value||'（空）'):JSON.stringify(value,null,2)))
+      }
+      list.append(entry)
+    }
+    requestBefore=result.next
+    $('requestOlder').disabled=!requestBefore
+    $('requestHint').textContent=(result.disk_error?'磁盘写入异常 · ':'')+(result.rows.length?'本页 '+result.rows.length+' 条':'没有匹配的请求')
+  }catch(e){if(generation===requestGeneration)$('requestHint').textContent='读取请求记录失败 · '+e.message}
+}
+$('requestRefresh').onclick=()=>loadRequests()
+$('requestOlder').onclick=()=>loadRequests(true)
+$('requestErrors').onchange=()=>loadRequests()
+$('requestFilter').onchange=()=>loadRequests()
+loadRequests()

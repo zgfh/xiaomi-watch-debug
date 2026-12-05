@@ -13,6 +13,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -47,6 +48,14 @@ func jsonOut(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 func problem(w http.ResponseWriter, status int, msg string) {
+	if t, ok := w.(*observedResponse); ok {
+		if t.reason == "" {
+			t.reason = msg
+		}
+		id := w.Header().Get("X-Request-ID")
+		jsonOut(w, status, map[string]any{"ok": false, "error": msg + " [" + id + "]", "request_id": id})
+		return
+	}
 	jsonOut(w, status, map[string]any{"ok": false, "error": msg})
 }
 func (s *Server) guard(w http.ResponseWriter, r *http.Request, deviceOK bool) bool {
@@ -63,6 +72,7 @@ func (s *Server) guard(w http.ResponseWriter, r *http.Request, deviceOK bool) bo
 	if !deviceOK {
 		w.Header().Set("WWW-Authenticate", `Basic realm="BandDebug", charset="UTF-8"`)
 	}
+	authDiagnostic(w, r)
 	problem(w, 401, "authentication required")
 	return false
 }
@@ -105,9 +115,11 @@ func (s *Server) script(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.store.current(runtime)
 	if v == nil {
+		detail(w, "认证通过，当前无待同步脚本")
 		jsonOut(w, 200, map[string]any{"script_id": nil})
 		return
 	}
+	detail(w, "认证通过，已返回脚本")
 	jsonOut(w, 200, v)
 }
 func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
@@ -209,6 +221,7 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, e)
 			return
 		}
+		detail(w, fmt.Sprintf("日志已持久化：新增 %d，重复 %d", n, len(b.Logs)-n))
 		jsonOut(w, 200, map[string]any{"ok": true, "accepted": n, "duplicates": len(b.Logs) - n})
 	default:
 		problem(w, 405, "method not allowed")
@@ -232,6 +245,12 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) handler() http.Handler {
 	m := http.NewServeMux()
+	history := openRequests(filepath.Dir(s.store.f.Name()))
+	m.HandleFunc("/api/debug/admin/requests", func(w http.ResponseWriter, r *http.Request) {
+		if method(w, r, "GET") && s.guard(w, r, false) {
+			history.page(w, r)
+		}
+	})
 	registerProbes(m)
 	s.registerPairing(m)
 	m.HandleFunc("/api/debug/auth/check", func(w http.ResponseWriter, r *http.Request) {
@@ -239,6 +258,7 @@ func (s *Server) handler() http.Handler {
 			return
 		}
 		if !s.device(r) {
+			authDiagnostic(w, r)
 			problem(w, 401, "设备凭据未获授权")
 			return
 		}
@@ -287,13 +307,14 @@ func (s *Server) handler() http.Handler {
 		}
 		files.ServeHTTP(w, r)
 	})
+	audited := s.observeRequests(m, history)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-		m.ServeHTTP(w, r)
+		audited.ServeHTTP(w, r)
 	})
 }
 func env(key, def string) string {
