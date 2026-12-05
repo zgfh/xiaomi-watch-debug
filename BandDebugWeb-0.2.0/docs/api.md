@@ -42,3 +42,5 @@ curl -u "$BD_ADMIN_USER:$BD_ADMIN_PASSWORD" \
 错误响应统一 `{"ok":false,"error":"..."}`。400 参数错误，401 未授权，403 缺少管理请求头，405 方法错误，507 达到容量限制，503 存储异常。设备 token 无权读取历史日志或发布脚本。
 
 `GET /api/debug/templates` 仍返回数组。新增字段 `mode`：`safe`、`manual`、`probe`，表示测试操作类型而非机型兼容性。Web 一键发布复用 `POST /api/debug/admin/scripts`；设备 API 无变化。
+
+管理员打开控制台时，页面读取 GET /api/debug/admin/pair 并显示四位码。首次打开时生成，刷新和服务重启保留当前码，没有时间限制。POST 同一路径可手动换码。手表成功配对后码失效，连续输错五次会锁定；管理员可在页面换码。状态文件 pairing.json 与数据日志保存在同一持久目录。
