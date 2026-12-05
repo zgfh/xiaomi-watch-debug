@@ -234,6 +234,16 @@ func (s *Server) handler() http.Handler {
 	m := http.NewServeMux()
 	registerProbes(m)
 	s.registerPairing(m)
+	m.HandleFunc("/api/debug/auth/check", func(w http.ResponseWriter, r *http.Request) {
+		if !method(w, r, "GET") {
+			return
+		}
+		if !s.device(r) {
+			problem(w, 401, "设备凭据未获授权")
+			return
+		}
+		jsonOut(w, 200, map[string]bool{"authenticated": true})
+	})
 	m.HandleFunc("/api/debug/script", s.script)
 	m.HandleFunc("/api/debug/admin/scripts", s.publish)
 	m.HandleFunc("/api/debug/logs", s.logs)

@@ -22,20 +22,20 @@ export function createForward(connection, observe = () => {}, timeout = 15000) {
     if (error) request.reject(error)
     else request.resolve(response)
   }
-  function settleHandshake(ok) {
+  function settleHandshake(ok, reason) {
     if (!handshake) return
     clearTimeout(handshake.timer)
     const waiter = handshake
     handshake = null
     if (ok) waiter.resolve()
-    else waiter.reject(new Error('SimpleFetch 握手失败'))
+    else waiter.reject(new Error('SimpleFetch 握手 · '+reason))
   }
   function lost(reason) {
     clearInterval(ping)
     clearTimeout(pong)
     clearTimeout(retry)
     active = false
-    settleHandshake(false)
+    settleHandshake(false,reason)
     finish(new Error(reason))
     observe(reason, {})
     if (enabled) retry = setTimeout(() => connect().catch(() => {}), 5000)

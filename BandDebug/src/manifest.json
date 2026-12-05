@@ -1,5 +1,5 @@
 {
-  "package":"com.daozzg.banddebug", "name":"BandDebug", "versionName":"0.4.0", "versionCode":5,
+  "package":"com.daozzg.banddebug", "name":"BandDebug", "versionName":"0.5.0", "versionCode":7,
   "icon":"/common/icon.png", "deviceTypeList":["watch"], "minPlatformVersion":1000,
   "features":[{"name":"system.fetch"},{"name":"system.interconnect"},{"name":"system.file"},{"name":"system.storage"},{"name":"system.device"},{"name":"system.battery"},{"name":"system.vibrator"},{"name":"system.sensor"},{"name":"system.brightness"},{"name":"system.alarm"}],
   "config":{"designWidth":336,"logLevel":"debug"},"display":{"backgroundColor":"#101418"},
