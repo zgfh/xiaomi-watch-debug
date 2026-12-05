@@ -86,7 +86,7 @@ export function requestFrame(id, request, timeout) {
 
 export function receiveResponse(pending, message) {
   const {id, statusCode, headers, body, chunk, totalChunks} = message.data
-  if (message.status !== 'OK') throw new Error('SimpleFetch 请求失败')
+  if (message.status !== 'OK') throw new Error('SimpleFetch 响应 · '+(statusCode?'HTTP '+statusCode+' · ':'')+String(message.status).slice(0,100))
   if (!totalChunks) return {id, status:statusCode, headers, body}
   if (!Number.isInteger(totalChunks) || totalChunks < 1 || totalChunks > 256 ||
       !Number.isInteger(chunk) || chunk < 1 || chunk > totalChunks || typeof body !== 'string') {

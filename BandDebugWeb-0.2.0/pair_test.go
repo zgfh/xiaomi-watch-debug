@@ -93,3 +93,15 @@ func TestAdminPageCodeSurvivesRestart(t *testing.T) {
 		t.Fatal("restart changed code")
 	}
 }
+
+func TestDeviceCredentialCheck(t *testing.T) {
+	_, s, _ := setup(t)
+	path := "/api/debug/auth/check"
+	status(t, req(s, "GET", path, "", "", false), 401)
+	status(t, req(s, "GET", path, "", "admin", false), 401)
+	w := req(s, "GET", path, "", "device", false)
+	status(t, w, 200)
+	if !strings.Contains(w.Body.String(), `"authenticated":true`) {
+		t.Fatal("device not verified")
+	}
+}
