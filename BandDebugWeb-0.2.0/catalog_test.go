@@ -30,7 +30,7 @@ func TestCatalogPublishEveryTemplate(t *testing.T) {
 			t.Fatalf("template roundtrip failed: %s %v", v.ID, e)
 		}
 	}
-	if counts["js"] != 27 || counts["lua"] != 32 || suite["js"] != 1 || suite["lua"] != 1 {
+	if counts["js"] != 28 || counts["lua"] != 32 || suite["js"] != 1 || suite["lua"] != 1 {
 		t.Fatalf("catalog counts %v / %v", counts, suite)
 	}
 	t.Logf("all %d templates published and retrieved unchanged", len(ts))

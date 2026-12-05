@@ -24,19 +24,13 @@ package.json 选择公开项目使用的 aiot-toolkit 2.0.5，尚未在本环境
 
 内置 12 个场景；传感器只采样最多 3 次并取消订阅，大气压不是人体压力。内置安全批量不执行震动/闹钟。重复震动 start/stop 只检测函数存在性，官方标注 9 Pro 不支持，不主动执行。
 
-## 接入现有透传插件（关键）
+## 联网与 Fetch 测试
 
-当前没有用户现有透传源码，不能声称默认信封与其兼容。`src/common/forward-adapter.js` 是唯一协议适配入口：
+在 AstroBox 市场安装 SimpleFetch，启用包名 com.daozzg.banddebug。通信页提供连接、断开与 HTTPS 测试。Fetch 页可选 SimpleFetch 或原生 Fetch，选择同时用于后续同步和上传。选择 native 后可在不启用桥接时测试固件原生 Fetch。公开探针免鉴权，下载脚本和上传日志需在令牌页输入服务端设备令牌，按字符组切换并保存到本应用存储。
 
-- 优先直接复用已存在的 JS 透传 client，替换 `createForward()` 实现，返回 `{request(req),close()}`。也可替换 `encodeRequest` 和 `decodeResponse` 两个函数匹配真实协议。
-- `request(req)` 接受 method、url、headers、body（JSON 字符串或 null），返回 Promise<{status,body}>，必须等到真实 HTTP 响应，不是 BLE send success。
-- 示例协议 `http_request` / `http_response` 和关联 id 已实现，用于单元测试和参考，不代表 Simple Forward 实际协议。
-- 若复用 client 已经注册 `onmessage`，不要调用本示例 createForward 覆盖其监听。优先沿用它的分片、鉴权、重试。
-- 配置 `src/common/config.js` 的服务端地址及现有鉴权；不要把生产密钥提交到源码。服务端强制鉴权、HTTPS 和最小访问权限。
-- 日志上传每次一条，实际 BLE 载荷限制未知；必要时复用插件分片。日志数据默认限制 1500 字符，超长数据有截断标记；查看完整大对象可分条 log。
-- 插件自身日志需要在现有插件内上传；本工程仅记录手环侧收发状态（通信页），不包含插件内部日志。建议插件使用相同 /api/debug/logs，source 为 plugin。
+原生网络断线和恢复由操作者切换物理连接后分别点单项测试。息屏请求和息屏回调需要人工熄屏，前者等待 30 秒再发送，后者发送延迟请求后立即息屏。用日志中的测试 ID 与服务端 fetch_probe 记录关联。pageVisible 表示页面生命周期，物理屏幕状态需现场记录。所有测试只走选中的通信模式。
 
-详见 docs/protocol.md。
+SimpleFetch 普通请求和互联回调改编自 ResonaUI 7c050516，MIT，Copyright (c) 2026 B4QAQ@MCNS。完整许可证见 src/common/simpleFetch.js 和 src/common/ResonaUI-LICENSE.txt。AstroBox 市场插件独立安装，上游许可证为 AGPL-3.0。
 
 ## 下发代码
 
@@ -54,7 +48,7 @@ package.json 选择公开项目使用的 aiot-toolkit 2.0.5，尚未在本环境
 
 ## 日志
 
-双槽 journal 文件（internal://files/banddebug-journal-0/1.json），按 revision 选择最新可解析快照。串行写入，收到服务器持久化 ACK 后才移除；若断线，剩余记录保留；服务端按 source/run_id/seq 去重。默认最多 180 条和 48000 字符，超限计数并停止新增，不静默覆盖。设备文件系统容量、写入挂起、重启保存及 301 文件不存在错误码仍需真机验证。文件读取失败会显示错误，防止直接覆盖旧日志。系统断电可能丢失尚未落盘的记录。日志含设备信息，按开发环境敏感数据管理。
+双槽 journal 文件（internal://files/banddebug-journal-0/1.json），按 revision 选择最新可解析快照。串行写入，收到服务器持久化 ACK 后才移除；若断线，剩余记录保留；服务端按 source/run_id/seq 去重。默认最多 384 条和 160000 字符，超限计数并停止新增，不静默覆盖。设备文件系统容量、写入挂起、重启保存及 301 文件不存在错误码仍需真机验证。文件读取失败会显示错误，防止直接覆盖旧日志。系统断电可能丢失尚未落盘的记录。日志含设备信息，按开发环境敏感数据管理。
 
 ## 验证状态
 

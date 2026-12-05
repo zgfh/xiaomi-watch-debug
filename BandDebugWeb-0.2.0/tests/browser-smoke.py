@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as directory:
             browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
             context=browser.new_context(viewport={'width':1440,'height':1000},http_credentials={'username':'admin','password':password})
             page=context.new_page(); errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
-            page.goto(base);page.wait_for_selector('#connection:text("服务端已连接")');page.wait_for_function("document.querySelector('#templateCount').textContent.includes('27')");page.locator('#safeSuite').click();page.wait_for_function("document.querySelector('#current').textContent.includes('一键基础安全测试')");page.locator('#template').select_option('t0');assert page.locator('#code').input_value()
+            page.goto(base);page.wait_for_selector('#connection:text("服务端已连接")');page.wait_for_function("document.querySelector('#templateCount').textContent.includes('28')");page.locator('#safeSuite').click();page.wait_for_function("document.querySelector('#current').textContent.includes('一键基础安全测试')");page.locator('#template').select_option('t0');assert page.locator('#code').input_value()
             page.locator('#scriptName').fill('浏览器测试 · 震动');page.locator('#code').fill("log('browser smoke');");page.locator('#publish').click();page.wait_for_function("document.querySelector('#current').textContent.includes('浏览器测试')")
             def device(path,body=None):
                 r=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})

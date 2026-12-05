@@ -6,6 +6,6 @@ export const config = {
   // 单条日志也可能超过 BLE 上限，接入已有分片协议后再提高。
   maxLogDataChars: 1500,
   maxScriptChars: 16000,
-  maxLogs: 180,
-  maxJournalChars: 48000
+  maxLogs: 384,
+  maxJournalChars: 160000
 }

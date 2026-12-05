@@ -231,6 +231,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) handler() http.Handler {
 	m := http.NewServeMux()
+	registerProbes(m)
 	m.HandleFunc("/api/debug/script", s.script)
 	m.HandleFunc("/api/debug/admin/scripts", s.publish)
 	m.HandleFunc("/api/debug/logs", s.logs)
