@@ -38,7 +38,8 @@ func (s *Server) admin(r *http.Request) bool {
 	return ok && equal(u, s.user) && equal(p, s.password)
 }
 func (s *Server) device(r *http.Request) bool {
-	return s.token != "" && equal(r.Header.Get("Authorization"), "Bearer "+s.token)
+	auth := r.Header.Get("Authorization")
+	return s.token != "" && (equal(auth, "Bearer "+s.token) || equal(auth, "Bearer "+s.pairedBearer()))
 }
 func jsonOut(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -232,6 +233,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handler() http.Handler {
 	m := http.NewServeMux()
 	registerProbes(m)
+	s.registerPairing(m)
 	m.HandleFunc("/api/debug/script", s.script)
 	m.HandleFunc("/api/debug/admin/scripts", s.publish)
 	m.HandleFunc("/api/debug/logs", s.logs)

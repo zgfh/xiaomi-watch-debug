@@ -54,11 +54,10 @@
       <text class="small">{{probeResult}}</text>
     </div>
     <div class="panel" if="{{page === 6}}">
-      <text class="small">设备令牌 · 已输入 {{tokenLength}} 位</text>
-      <text class="button" onclick="nextKeys">下一组字符</text>
-      <div class="row"><text class="nav" for="{{keyRow1}}" onclick="addKey($item)">{{$item}}</text></div>
-      <div class="row"><text class="nav" for="{{keyRow2}}" onclick="addKey($item)">{{$item}}</text></div>
-      <div class="row"><text class="nav" onclick="eraseKey">退格</text><text class="nav" onclick="storeToken">保存</text></div>
+      <text class="small">四位配对码 {{digits}}</text>
+      <div class="row"><text class="nav" for="{{row1}}" onclick="addDigit($item)">{{$item}}</text></div>
+      <div class="row"><text class="nav" for="{{row2}}" onclick="addDigit($item)">{{$item}}</text></div>
+      <div class="row"><text class="nav" onclick="eraseDigit">退格</text><text class="nav" onclick="submitCode">配对</text></div>
     </div>
   </div>
 </template>
@@ -76,22 +75,21 @@
 </style>
 <script>
 import { journal } from '../../common/logger.js'
-import { getScript, sendLogs, transportEvents, modes, selectMode, currentMode, connect, disconnect, listen, saveToken, connectionState } from '../../common/transport.js'
+import { getScript, sendLogs, transportEvents, modes, selectMode, currentMode, connect, disconnect, listen, pairDevice, connectionState } from '../../common/transport.js'
 import { runRemote, stop, isRunning, lifecycle, confirmMotor, finishIfIdle } from '../../common/runtime.js'
 import { tests, runTest, runSafe } from '../../common/tests.js'
 import { validateScript, safe } from '../../common/core.js'
 import { config } from '../../common/config.js'
 import { cases, runProbes, isSleep, probeRunning } from '../../common/fetch-tests.js'
-const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
-let destroyed=false, token='', group=0
+let destroyed=false
 let downloaded=null, busy=false, ticker=null, visible=false, initialising=null
-const titles=['远程代码','内置测试','震动/息屏','日志','通信','Fetch 测试','设备令牌']
+const titles=['远程代码','内置测试','震动/息屏','日志','通信','Fetch 测试','设备配对']
 export default {
-  private: {detailPage:0,detailPages:1,page:0,pageTitle:'远程代码',status:'初始化',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',bridgeState:'',modeName:'simple',probeIndex:0,probeName:'BLE 状态',probeResult:'',tokenLength:0,keyRow1:['A','B','C','D'],keyRow2:['E','F','G','H']},
+  private: {detailPage:0,detailPages:1,page:0,pageTitle:'远程代码',status:'初始化',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',bridgeState:'',modeName:'simple',probeIndex:0,probeName:'BLE 状态',probeResult:'',digits:'',row1:['1','2','3','4','5'],row2:['6','7','8','9','0']},
   onInit(){destroyed=false;try{listen()}catch(e){this.status=String(e)};if(!initialising)initialising=journal.init().catch(e=>{initialising=null;throw e});initialising.then(()=>{this.status='就绪';this.refresh()}).catch(e=>{this.status='日志初始化失败: '+String(e);this.refresh()})},
   onShow(){visible=true;lifecycle('show');this.refresh();if(ticker)clearInterval(ticker);ticker=setInterval(()=>{finishIfIdle();if(visible)this.refresh()},1000)},
   onHide(){visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('hide')},
-  onDestroy(){destroyed=true;journal.pause=true;disconnect();token='';visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('destroy');stop()},
+  onDestroy(){destroyed=true;journal.pause=true;disconnect();this.digits='';visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('destroy');stop()},
   prevPage(){this.page=(this.page+titles.length-1)%titles.length;this.refresh()},nextPage(){this.page=(this.page+1)%titles.length;this.refresh()},
   prevTest(){this.testIndex=(this.testIndex+tests.length-1)%tests.length;this.refresh()},nextTest(){this.testIndex=(this.testIndex+1)%tests.length;this.refresh()},
   detailNext(){this.detailPage=(this.detailPage+1)%this.detailPages;this.refresh()},
@@ -111,10 +109,9 @@ export default {
   allProbes(){this.probes(cases(currentMode()).filter(n=>!isSleep(n)&&!['断线复测','恢复后复测'].includes(n)))},
   probes(names){this.action(()=>{if(isRunning())throw new Error('先结束当前测试');return runProbes(names,()=>visible,r=>{this.probeResult=r},()=>this.resumeUpload())},'网络测试中')},
   async resumeUpload(){if(destroyed)return;await connect();await journal.upload(sendLogs)},
-  nextKeys(){group=(group+1)%8;this.keyRow1=alphabet.slice(group*8,group*8+4).split('');this.keyRow2=alphabet.slice(group*8+4,group*8+8).split('')},
-  addKey(k){if(token.length<128)token+=k;this.tokenLength=token.length},
-  eraseKey(){token=token.slice(0,-1);this.tokenLength=token.length},
-  storeToken(){this.action(async()=>{await saveToken(token);token='';this.tokenLength=0},'保存令牌')},
+  addDigit(value){if(!busy&&this.digits.length<4&&/^[0-9]$/.test(value))this.digits+=String(value)},
+  eraseDigit(){if(!busy)this.digits=this.digits.slice(0,-1)},
+  submitCode(){this.action(async()=>{await pairDevice(this.digits);this.digits='';return '已配对'},'配对中')},
   motorYes(){confirmMotor('YES');this.refresh()},motorNo(){confirmMotor('NO');this.refresh()},stopRun(){stop();this.status='已请求停止';this.refresh()}
 }
 </script>

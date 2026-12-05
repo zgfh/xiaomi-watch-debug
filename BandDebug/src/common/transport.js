@@ -69,9 +69,15 @@ export async function dispatch(req, record = () => {}) {
     return await client().request(req)
   } finally {inFlight=false}
 }
-export async function saveToken(value) {
-  if (!/^[A-Za-z0-9_-]{24,128}$/.test(value)) throw new Error('设备令牌格式无效')
-  await invoke(api.storage,'set',{key:'bd.device.token',value})
+export async function pairDevice(code) {
+  if (!/^[0-9]{4}$/.test(code)) throw new Error('请输入四位数字')
+  const response = await dispatch({method:'POST',url:config.baseUrl+'/api/debug/pair',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({code})})
+  if (response.status === 401) throw new Error('配对码无效，请在管理页重新生成')
+  if (response.status !== 200) throw new Error('配对失败 HTTP '+response.status)
+  const data = typeof response.body === 'string' ? JSON.parse(response.body) : response.body
+  if (!data || typeof data.token !== 'string' || !data.token.startsWith('bd1_')) throw new Error('配对响应无效')
+  await invoke(api.storage,'set',{key:'bd.device.token',value:data.token})
 }
 export async function request(method,path,body) {
   if (!path.startsWith('/api/debug/')) throw new Error('invalid debug endpoint')
@@ -79,7 +85,7 @@ export async function request(method,path,body) {
   if (!headers.Authorization) {
     const saved=await invoke(api.storage,'get',{key:'bd.device.token',default:''})
     const token=typeof saved==='string' ? saved : saved && saved.value
-    if (!token) throw new Error('请在令牌页设置设备令牌')
+    if (!token) throw new Error('请在设备配对页输入四位数字')
     headers.Authorization='Bearer '+token
   }
   const r=await dispatch({method,url:config.baseUrl+path,headers,body:body==null?null:JSON.stringify(body)})

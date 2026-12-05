@@ -26,7 +26,7 @@ package.json 选择公开项目使用的 aiot-toolkit 2.0.5，尚未在本环境
 
 ## 联网与 Fetch 测试
 
-在 AstroBox 市场安装 SimpleFetch，启用包名 com.daozzg.banddebug。通信页提供连接、断开与 HTTPS 测试。Fetch 页可选 SimpleFetch 或原生 Fetch，选择同时用于后续同步和上传。选择 native 后可在不启用桥接时测试固件原生 Fetch。公开探针免鉴权，下载脚本和上传日志需在令牌页输入服务端设备令牌，按字符组切换并保存到本应用存储。
+在 AstroBox 市场安装 SimpleFetch，启用包名 com.daozzg.banddebug。通信页提供连接、断开与 HTTPS 测试。Fetch 页可选 SimpleFetch 或原生 Fetch，选择同时用于后续同步和上传。选择 native 后可在不启用桥接时测试固件原生 Fetch。公开探针免鉴权，下载脚本和上传日志需在管理页生成四位配对码，再到手表「设备配对」输入数字并点「配对」。配对成功后凭据自动保存。
 
 原生网络断线和恢复由操作者切换物理连接后分别点单项测试。息屏请求和息屏回调需要人工熄屏，前者等待 30 秒再发送，后者发送延迟请求后立即息屏。用日志中的测试 ID 与服务端 fetch_probe 记录关联。pageVisible 表示页面生命周期，物理屏幕状态需现场记录。所有测试只走选中的通信模式。
 
