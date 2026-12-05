@@ -1,51 +1,128 @@
-// 唯一需要对接用户现有透传协议的文件。
-// 默认实现的是本项目的示例协议，不声称与 Simple Forward 兼容。
-// 若项目已有 Promise HTTP client，可替换 createForward，保持 request/close 接口。
-export function encodeRequest(r) {
-  return { type: 'http_request', id: r.id, method: r.method, url: r.url, headers: r.headers, body: r.body }
-}
-export function decodeResponse(event) {
-  let data = event && event.data !== undefined ? event.data : event
-  if (typeof data === 'string') data = JSON.parse(data)
-  if (!data || data.type !== 'http_response' || typeof data.id !== 'string') return null
-  return { id: data.id, status: Number(data.status), body: data.body, error: data.error }
-}
-export function createForward(connection, observe = () => {}, timeoutMs = 15000) {
-  const pending = Object.create(null)
-  let count = 0
-  let closed = false
-  const prefix = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9)
-  function finish(id, err, result) {
-    const p = pending[id]; if (!p) return
-    delete pending[id]; clearTimeout(p.timer)
-    err ? p.reject(err) : p.resolve(result)
+import { attachInterconnect } from './interconnect.js'
+import { requestFrame, receiveResponse } from './simpleFetch.js'
+
+export function createForward(connection, observe = () => {}, timeout = 15000) {
+  let enabled = true, active = false, counter = 0
+  let handshake, pending, ping, pong, retry, pingAt
+  const prefix = Date.now().toString(36)
+  const send = attachInterconnect(connection, receive, () => {
+    if (enabled) connect().catch(() => {})
+  }, lost, observe)
+
+  function transmit(frame, fail = lost) {
+    const data = frame.data || {}
+    observe('发送 ' + frame.type, {id:data.id, method:data.method})
+    send(frame, fail)
   }
-  connection.onmessage = event => {
-    try {
-      const r = decodeResponse(event)
-      if (!r) { observe('unmatched message', {}); return }
-      observe('response', {id:r.id,status:r.status})
-      if (!pending[r.id]) return
-      if (r.error || !Number.isFinite(r.status)) finish(r.id, new Error(String(r.error || 'invalid HTTP status')))
-      else finish(r.id, null, r)
-    } catch (e) { observe('decode error', {error:String(e)}) }
+  function finish(error, response) {
+    if (!pending) return
+    const request = pending
+    pending = null
+    clearTimeout(request.timer)
+    if (error) request.reject(error)
+    else request.resolve(response)
   }
-  connection.onopen = () => observe('connected', {})
-  connection.onclose = () => { observe('disconnected', {}); Object.keys(pending).forEach(id => finish(id,new Error('BLE disconnected'))) }
-  connection.onerror = e => observe('BLE error', e)
-  return {
-    request(req) {
-      return new Promise((resolve,reject) => {
-        if (closed) { reject(new Error('transport closed')); return }
-        if (Object.keys(pending).length) { reject(new Error('one request at a time')); return }
-        const id = prefix + '-' + (++count)
-        pending[id] = {resolve,reject,timer:setTimeout(() => finish(id,new Error('HTTP response timeout')),timeoutMs)}
+  function settleHandshake(ok) {
+    if (!handshake) return
+    clearTimeout(handshake.timer)
+    const waiter = handshake
+    handshake = null
+    if (ok) waiter.resolve()
+    else waiter.reject(new Error('SimpleFetch 握手失败'))
+  }
+  function lost(reason) {
+    clearInterval(ping)
+    clearTimeout(pong)
+    clearTimeout(retry)
+    active = false
+    settleHandshake(false)
+    finish(new Error(reason))
+    observe(reason, {})
+    if (enabled) retry = setTimeout(() => connect().catch(() => {}), 5000)
+  }
+  function activate() {
+    clearTimeout(retry)
+    settleHandshake(true)
+    if (active) return
+    active = true
+    observe('握手成功', {})
+    ping = setInterval(() => {
+      pingAt = Date.now()
+      pong = setTimeout(() => lost('心跳超时'), 5000)
+      transmit({type:'SF_PING', data:{ts:Date.now()}})
+    }, 10000)
+  }
+  function connect() {
+    enabled = true
+    clearTimeout(retry)
+    if (active) return Promise.resolve()
+    if (handshake) return handshake.promise
+    let resolve, reject
+    const promise = new Promise((yes,no) => { resolve=yes; reject=no })
+    handshake = {promise,resolve,reject,timer:setTimeout(() => lost('握手超时'), 5000)}
+    transmit({type:'SF_HANDSHAKE',data:{}})
+    return promise
+  }
+  function close() { enabled = false; lost('已断开') }
+  function receive(frame) {
+    if (!enabled) return
+    const data = frame.data || {}
+    observe('接收 ' + frame.type, {id:data.id, chunk:data.chunk, total:data.totalChunks, http:data.statusCode})
+    switch (frame.type) {
+      case 'SF_HANDSHAKE':
+        activate()
+        transmit({type:'SF_HANDSHAKE_ACK',status:'OK',data:{}})
+        break
+      case 'SF_HANDSHAKE_ACK':
+        if (handshake && frame.status === 'OK') activate()
+        break
+      case 'SF_CLOSE_BRIDGE':
+        close()
+        transmit({type:'SF_CLOSE_BRIDGE_ACK',status:'OK',data:{}}, () => {})
+        break
+      case 'SF_PONG':
+        if (frame.status === 'OK') { clearTimeout(pong); observe('心跳往返', {ms:Date.now()-pingAt}) }
+        break
+      case 'SF_SSE_EVENT':
+        if (pending && pending.events && data.id === pending.id && pending.events.length < 16) pending.events.push(String(data.data).slice(0,200))
+        break
+      case 'SF_SSE_END':
+        if (pending && pending.events && data.id === pending.id) finish(null,{body:pending.events})
+        break
+      case 'SF_SSE_ERROR':
+        if (pending && data.id === pending.id) finish(new Error('SimpleFetch SSE error'))
+        break
+      case 'SF_RESPONSE':
+        if (!pending || data.id !== pending.id) break
         try {
-          observe('send', {id,method:req.method,path:req.url.split('?')[0],bodyChars:(req.body || '').length})
-          connection.send({data:encodeRequest(Object.assign({},req,{id})),success(){observe('BLE send accepted',{id})},fail(data,code){finish(id,new Error('BLE send failed: '+code+' '+String(data)))}})
-        } catch (e) { finish(id,e) }
+          const result = receiveResponse(pending,frame)
+          if (result && !Number.isInteger(result.status)) throw new Error('Invalid HTTP status')
+          if (result) finish(null,result)
+        } catch (e) { finish(e) }
+        break
+    }
+  }
+  return {
+    connect, close,
+    state:() => active ? '已连接' : handshake ? '握手中' : enabled ? '等待连接' : '已断开',
+    async request(req) {
+      if (!enabled) throw new Error('请先连接 SimpleFetch')
+      await connect()
+      if (!active) throw new Error('连接已断开')
+      if (pending) throw new Error('请求进行中')
+      const id = prefix + '-' + (++counter)
+      return new Promise((resolve,reject) => {
+        const limit = req.timeout || timeout
+        pending = {id,resolve,reject,events:req.sse ? [] : null,timer:setTimeout(() => {
+          if (req.sse) transmit({type:'SF_CLOSE',data:{id}}, () => {})
+          finish(new Error('HTTP response timeout'))
+        },limit)}
+        const frame = requestFrame(id,req,limit)
+        frame.data.sse = !!req.sse
+        transmit(frame, reason => {
+          if (pending && pending.id === id) finish(new Error(reason))
+        })
       })
-    },
-    close() { closed = true; Object.keys(pending).forEach(id => finish(id,new Error('transport closed'))) }
+    }
   }
 }

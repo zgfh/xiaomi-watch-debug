@@ -20,18 +20,6 @@
 
 持久化后返回 HTTP 200 `{"ok":true}`。重复记录也返回成功；唯一键建议 source + run_id + seq。不要在仅接收到内存队列时返回 ACK。服务器认证失败返回 401/403。时间戳毫秒。服务器日志不应公开暴露。
 
-## 示例 BLE 信封（需适配真实插件）
+## 传输模式
 
-发送：
-
-```json
-{"type":"http_request","id":"unique-id","method":"GET","url":"https://xiaomi-watch.t.daozzg.com/api/debug/script?runtime=js","headers":{},"body":null}
-```
-
-收到：
-
-```json
-{"type":"http_response","id":"unique-id","status":200,"body":{"script_id":null}}
-```
-
-body 可以是对象或 JSON 字符串。网络失败使用 error 字段。现有插件如有自己的 RPC，直接对接，不需要实现示例信封。request 只允许一个在途请求，默认超时 15 秒。服务端返回需由插件通过原协议送回手环。
+SimpleFetch 使用 SF_HANDSHAKE、SF_REQUEST 和 SF_RESPONSE；按分片序号拼接 Base64 后解码 UTF-8。原生模式直接调用 system.fetch。两者手动切换。

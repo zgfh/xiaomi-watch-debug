@@ -36,13 +36,29 @@
       <text class="small">{{logText}}</text>
       <div class="row"><text class="nav" onclick="olderLog">较早</text><text class="nav" onclick="newerLog">较新</text></div>
       <text class="button" onclick="upload">上传日志</text>
-      <text class="button" onclick="refresh">刷新日志</text>
+      <text class="button" onclick="detailNext">详情下页 {{detailPage+1}}/{{detailPages}}</text>
     </div>
     <div class="panel" if="{{page === 4}}">
       <text class="small">{{transportText}}</text>
-      <text class="button" onclick="checkConnection">检测 BLE</text>
+      <text class="small">{{bridgeState}}</text>
+      <div class="row"><text class="nav" onclick="linkUp">连接</text><text class="nav" onclick="linkDown">断开</text></div>
+      <text class="button" onclick="networkTest">网络测试</text>
       <text class="button" onclick="refresh">刷新状态</text>
       <text class="button" onclick="upload">上传日志</text>
+    </div>
+    <div class="panel" if="{{page === 5}}">
+      <text class="button" onclick="nextMode">模式 {{modeName}}</text>
+      <div class="row"><text class="nav" onclick="prevProbe">上项</text><text class="page">{{probeName}}</text><text class="nav" onclick="nextProbe">下项</text></div>
+      <text class="button" onclick="oneProbe">运行单项</text>
+      <text class="button" onclick="allProbes">串行测试</text>
+      <text class="small">{{probeResult}}</text>
+    </div>
+    <div class="panel" if="{{page === 6}}">
+      <text class="small">设备令牌 · 已输入 {{tokenLength}} 位</text>
+      <text class="button" onclick="nextKeys">下一组字符</text>
+      <div class="row"><text class="nav" for="{{keyRow1}}" onclick="addKey($item)">{{$item}}</text></div>
+      <div class="row"><text class="nav" for="{{keyRow2}}" onclick="addKey($item)">{{$item}}</text></div>
+      <div class="row"><text class="nav" onclick="eraseKey">退格</text><text class="nav" onclick="storeToken">保存</text></div>
     </div>
   </div>
 </template>
@@ -60,29 +76,45 @@
 </style>
 <script>
 import { journal } from '../../common/logger.js'
-import { getScript, sendLogs, transportEvents } from '../../common/transport.js'
+import { getScript, sendLogs, transportEvents, modes, selectMode, currentMode, connect, disconnect, listen, saveToken, connectionState } from '../../common/transport.js'
 import { runRemote, stop, isRunning, lifecycle, confirmMotor, finishIfIdle } from '../../common/runtime.js'
 import { tests, runTest, runSafe } from '../../common/tests.js'
 import { validateScript, safe } from '../../common/core.js'
 import { config } from '../../common/config.js'
+import { cases, runProbes, isSleep, probeRunning } from '../../common/fetch-tests.js'
+const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+let destroyed=false, token='', group=0
 let downloaded=null, busy=false, ticker=null, visible=false, initialising=null
-const titles=['远程代码','内置测试','震动/息屏','日志','通信']
+const titles=['远程代码','内置测试','震动/息屏','日志','通信','Fetch 测试','设备令牌']
 export default {
-  private: {page:0,pageTitle:'远程代码',status:'初始化',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:''},
-  onInit(){if(!initialising)initialising=journal.init().catch(e=>{initialising=null;throw e});initialising.then(()=>{this.status='就绪';this.refresh()}).catch(e=>{this.status='日志初始化失败: '+String(e);this.refresh()})},
+  private: {detailPage:0,detailPages:1,page:0,pageTitle:'远程代码',status:'初始化',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',bridgeState:'',modeName:'simple',probeIndex:0,probeName:'BLE 状态',probeResult:'',tokenLength:0,keyRow1:['A','B','C','D'],keyRow2:['E','F','G','H']},
+  onInit(){destroyed=false;try{listen()}catch(e){this.status=String(e)};if(!initialising)initialising=journal.init().catch(e=>{initialising=null;throw e});initialising.then(()=>{this.status='就绪';this.refresh()}).catch(e=>{this.status='日志初始化失败: '+String(e);this.refresh()})},
   onShow(){visible=true;lifecycle('show');this.refresh();if(ticker)clearInterval(ticker);ticker=setInterval(()=>{finishIfIdle();if(visible)this.refresh()},1000)},
   onHide(){visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('hide')},
-  onDestroy(){visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('destroy');stop()},
-  prevPage(){this.page=(this.page+4)%5;this.refresh()},nextPage(){this.page=(this.page+1)%5;this.refresh()},
+  onDestroy(){destroyed=true;journal.pause=true;disconnect();token='';visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('destroy');stop()},
+  prevPage(){this.page=(this.page+titles.length-1)%titles.length;this.refresh()},nextPage(){this.page=(this.page+1)%titles.length;this.refresh()},
   prevTest(){this.testIndex=(this.testIndex+tests.length-1)%tests.length;this.refresh()},nextTest(){this.testIndex=(this.testIndex+1)%tests.length;this.refresh()},
-  olderLog(){this.logIndex=Math.min(this.logIndex+1,Math.max(0,journal.records.length-1));this.refresh()},newerLog(){this.logIndex=Math.max(0,this.logIndex-1);this.refresh()},
-  refresh(){this.pageTitle=titles[this.page];this.testLabel=(this.testIndex+1)+'/'+tests.length+' '+tests[this.testIndex].name;this.logCount='待上传 '+journal.records.length+' 条 | 丢弃 '+journal.dropped;this.logIndex=Math.min(this.logIndex,Math.max(0,journal.records.length-1));const rec=journal.records[journal.records.length-1-this.logIndex];this.logText=rec?new Date(rec.timestamp).toLocaleTimeString()+' '+rec.level+' '+rec.message+'\n'+JSON.stringify(rec.data).slice(0,270):'暂无日志';const events=transportEvents();this.transportText=events.slice(-3).map(e=>e.message+' '+JSON.stringify(safe(e.data,160))).join('\n').slice(0,350)||'暂无通信';if(journal.error)this.status=journal.error;else if(isRunning())this.status='测试运行中';},
-  async action(fn, label){if(busy){this.status='操作进行中';return}busy=true;try{if(!journal.ready){if(!initialising)initialising=journal.init().catch(e=>{initialising=null;throw e});await initialising}this.status=label;const r=await fn();this.status='完成 '+(r===undefined?'':String(r));}catch(e){this.status='失败 '+JSON.stringify(safe(e,180));journal.add('ERROR','ui.action',e)}finally{busy=false;this.refresh()}},
+  detailNext(){this.detailPage=(this.detailPage+1)%this.detailPages;this.refresh()},
+  olderLog(){this.detailPage=0;this.logIndex=Math.min(this.logIndex+1,Math.max(0,journal.records.length-1));this.refresh()},newerLog(){this.detailPage=0;this.logIndex=Math.max(0,this.logIndex-1);this.refresh()},
+  refresh(){this.bridgeState=currentMode()+' '+connectionState();this.modeName=currentMode()==='simple'?'SimpleFetch':'Native Fetch';this.probeName=cases(currentMode())[this.probeIndex];this.pageTitle=titles[this.page];this.testLabel=(this.testIndex+1)+'/'+tests.length+' '+tests[this.testIndex].name;this.logCount='待上传 '+journal.records.length+' 条 | 丢弃 '+journal.dropped;this.logIndex=Math.min(this.logIndex,Math.max(0,journal.records.length-1));const rec=journal.records[journal.records.length-1-this.logIndex];if(this.page===3){const text=rec?new Date(rec.timestamp).toLocaleTimeString()+' '+rec.level+' '+rec.message+'\n'+JSON.stringify(rec.data):'暂无日志';this.detailPages=Math.max(1,Math.ceil(text.length/96));this.detailPage=Math.min(this.detailPage,this.detailPages-1);this.logText=text.slice(96*this.detailPage,96*(this.detailPage+1))}const events=transportEvents();this.transportText=events.slice(-3).map(e=>e.message+' '+JSON.stringify(safe(e.data,160))).join('\n').slice(0,350)||'暂无通信';if(journal.error)this.logCount+=' '+journal.error;},
+  async action(fn, label){if(busy){this.status='操作进行中';return}busy=true;journal.pause=true;try{if(!journal.ready){if(!initialising)initialising=journal.init().catch(e=>{initialising=null;throw e});await initialising}this.status=label;const r=await fn();this.status='完成 '+(r===undefined?'':String(r));}catch(e){this.status='失败 '+JSON.stringify(safe(e,180));journal.add('ERROR','ui.action',e)}finally{busy=false;this.refresh()}},
   syncCode(){this.action(async()=>{if(isRunning())throw new Error('先停止测试');const s=await getScript();if(!s||s.script_id===null){downloaded=null;this.scriptLabel='无待执行代码';this.scriptPreview='';return}downloaded=validateScript(s,config.maxScriptChars);this.scriptLabel=downloaded.name+' / '+downloaded.script_id;this.scriptPreview=downloaded.code.slice(0,100);journal.add('INFO','script.downloaded',{id:downloaded.script_id,length:downloaded.code.length})},'下载中')},
   executeCode(){this.action(()=>{if(!downloaded)throw new Error('请先同步代码');return runRemote(downloaded)},'执行 JS')},
-  upload(){this.action(()=>{if(isRunning())throw new Error('请等待或停止测试，避免干扰息屏');return journal.upload(sendLogs)},'上传中')},
-  safeTests(){this.action(()=>runSafe(),'批量测试')},selectedTest(){this.action(()=>runTest(tests[this.testIndex].id),'测试中')},
-  shortMotor(){this.action(()=>runTest('short'),'短震动')},longMotor(){this.action(()=>runTest('long'),'长震动')},sleepTest(){this.action(()=>runTest('sleep'),'息屏测试')},checkConnection(){this.action(()=>runTest('ble'),'检测蓝牙')},
+  async upload(){if(!journal.ready||journal.uploading||busy||isRunning()||probeRunning())return;try{this.status='上传中';const n=await journal.upload(sendLogs);this.status='已上传 '+n}catch(e){this.status=String(e)}this.refresh()},
+  safeTests(){this.action(()=>runSafe(),'批量测试')},selectedTest(){if(tests[this.testIndex].id==='sleep'){this.sleepTest();return}this.action(()=>runTest(tests[this.testIndex].id),'测试中')},
+  shortMotor(){this.action(()=>runTest('short'),'短震动')},longMotor(){this.action(()=>runTest('long'),'长震动')},sleepTest(){this.action(async()=>{disconnect();try{return await runTest('sleep')}finally{await this.resumeUpload()}},'息屏测试')},checkConnection(){this.action(()=>runTest('ble'),'检测蓝牙')},
+  nextMode(){if(busy||journal.uploading)return;selectMode(modes[(modes.indexOf(currentMode())+1)%modes.length]);this.probeIndex=0;this.refresh()},
+  linkUp(){this.action(connect,'连接中')},linkDown(){journal.pause=true;disconnect();this.refresh()},
+  nextProbe(){this.probeIndex=(this.probeIndex+1)%cases(currentMode()).length;this.refresh()},
+  prevProbe(){const n=cases(currentMode()).length;this.probeIndex=(this.probeIndex+n-1)%n;this.refresh()},
+  networkTest(){this.probes(['HTTPS GET'])},oneProbe(){this.probes([this.probeName])},
+  allProbes(){this.probes(cases(currentMode()).filter(n=>!isSleep(n)&&!['断线复测','恢复后复测'].includes(n)))},
+  probes(names){this.action(()=>{if(isRunning())throw new Error('先结束当前测试');return runProbes(names,()=>visible,r=>{this.probeResult=r},()=>this.resumeUpload())},'网络测试中')},
+  async resumeUpload(){if(destroyed)return;await connect();await journal.upload(sendLogs)},
+  nextKeys(){group=(group+1)%8;this.keyRow1=alphabet.slice(group*8,group*8+4).split('');this.keyRow2=alphabet.slice(group*8+4,group*8+8).split('')},
+  addKey(k){if(token.length<128)token+=k;this.tokenLength=token.length},
+  eraseKey(){token=token.slice(0,-1);this.tokenLength=token.length},
+  storeToken(){this.action(async()=>{await saveToken(token);token='';this.tokenLength=0},'保存令牌')},
   motorYes(){confirmMotor('YES');this.refresh()},motorNo(){confirmMotor('NO');this.refresh()},stopRun(){stop();this.status='已请求停止';this.refresh()}
 }
 </script>

@@ -647,5 +647,16 @@
     "seconds": 0,
     "mode": "manual",
     "note": ""
+  },
+  {
+    "id": "js.native-fetch",
+    "name": "原生 Fetch HTTPS 探测",
+    "runtime": "js",
+    "category": "网络",
+    "file": "native-fetch.js",
+    "expected": "记录原生 HTTP 回调及状态码",
+    "seconds": 8,
+    "mode": "probe",
+    "note": "在手环上手动执行。"
   }
 ]

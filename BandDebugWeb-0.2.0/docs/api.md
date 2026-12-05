@@ -25,7 +25,7 @@ source 仅 `lua`、`quickapp`、`plugin`；run_id 必须 1–160 ASCII 字母数
 | GET | /api/debug/logs | 过滤与分页，`{"logs":[...],"next_before":N}` |
 | GET | /api/debug/export | 同过滤条件下载全部 JSONL，按接收顺序 |
 | GET | /api/debug/stats | 总数、分来源数量、容量和写入错误状态 |
-| GET | /api/debug/templates | 内置测试脚本（59 项；含 id、name、runtime、category、code、expected、seconds、mode、note） |
+| GET | /api/debug/templates | 内置测试脚本（60 项；含 id、name、runtime、category、code、expected、seconds、mode、note） |
 | GET | /healthz | 进程存活（非设备状态） |
 
 日志过滤参数：source、level、script_id、run_id（精确匹配），q（消息、data、ID 包含搜索，不区分大小写），limit（1–500，默认100），before（上页 next_before，0 表示最新）。export 不分页。

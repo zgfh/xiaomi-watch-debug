@@ -5,6 +5,7 @@ function load(name, fn) {
   catch (e) { loadErrors[name] = String(e); return null }
 }
 export const api = {
+  fetch: load('fetch', () => require('@system.fetch')),
   interconnect: load('interconnect', () => require('@system.interconnect')),
   file: load('file', () => require('@system.file')),
   storage: load('storage', () => require('@system.storage')),
