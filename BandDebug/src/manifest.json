@@ -17,7 +17,9 @@
     {"name": "system.sensor"},
     {"name": "system.brightness"},
     {"name": "system.alarm"},
-    {"name": "system.serviceclient"}
+    {"name": "system.serviceclient"},
+    {"name": "system.audio"},
+    {"name": "system.request"}
   ],
   "services": [
     {
@@ -29,7 +31,13 @@
   ],
   "config": {
     "designWidth": 336,
-    "logLevel": "debug"
+    "logLevel": "debug",
+    "background": {
+      "features": [
+        "system.audio",
+        "system.request"
+      ]
+    }
   },
   "display": {
     "backgroundColor": "#101418"
