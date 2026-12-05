@@ -42,7 +42,7 @@ export function probeDynamic() {
 }
 // 仅对可信开发者的脚本调用；不是沙箱。
 export function compileScript(code) {
-  const names = ['api','log','warn','error','console','call','sleep','test','setTimeout','clearTimeout','setInterval','clearInterval']
+  const names = ['api','log','warn','error','console','call','sleep','test','setTimeout','clearTimeout','setInterval','clearInterval','loadErrors']
   try { return new Function(...names, '"use strict";\n' + code) }
   catch (e) {
     if (probeDynamic().Function) throw e
