@@ -658,5 +658,26 @@
     "seconds": 8,
     "mode": "probe",
     "note": "在手环上手动执行。"
-  }
+  },{
+  "id": "js.service-suite",
+  "name": "微服务后台定时震动",
+  "runtime": "js",
+  "category": "系统服务",
+  "file": "service-suite.js",
+  "expected": "启动独立微服务，退出应用后60秒自动震动。",
+  "seconds": 60,
+  "mode": "manual",
+  "note": "收到ARMED后退出应用并息屏。"
+},
+{
+  "id": "js.service-result",
+  "name": "读取微服务执行结果",
+  "runtime": "js",
+  "category": "系统服务",
+  "file": "service-result.js",
+  "expected": "读取后台服务生命周期、定时偏差及震动记录。",
+  "seconds": 5,
+  "mode": "safe",
+  "note": "后台测试结束后重新打开应用执行。"
+}
 ]
