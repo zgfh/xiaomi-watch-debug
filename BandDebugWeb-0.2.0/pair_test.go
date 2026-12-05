@@ -60,3 +60,36 @@ func TestPairing(t *testing.T) {
 		t.Fatal("legacy token rejected")
 	}
 }
+
+func TestAdminPageCodeSurvivesRestart(t *testing.T) {
+	store, s, dir := setup(t)
+	read := func(admin bool) string {
+		w := req(s, "GET", "/api/debug/admin/pair", "", "", false)
+		if !admin {
+			status(t, w, 401)
+			return ""
+		}
+		w = req(s, "GET", "/api/debug/admin/pair", "", "admin", false)
+		status(t, w, 200)
+		var reply struct{ Code string }
+		if json.Unmarshal(w.Body.Bytes(), &reply) != nil || len(reply.Code) != 4 {
+			t.Fatal("missing current code")
+		}
+		return reply.Code
+	}
+	read(false)
+	first := read(true)
+	if first != read(true) {
+		t.Fatal("refresh changed code")
+	}
+	store.Close()
+	reopened, err := openStore(dir, 8<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	s.store = reopened
+	if first != read(true) {
+		t.Fatal("restart changed code")
+	}
+}

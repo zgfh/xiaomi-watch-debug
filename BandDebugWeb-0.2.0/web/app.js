@@ -37,15 +37,16 @@ $('clearScript').onclick=async()=>{const rt=runtime;if(!confirm('撤销当前发
 $('refresh').onclick=()=>refresh(false);$('latest').onclick=()=>refresh(true);$('older').onclick=()=>{if(next){page=next;revision++;busy=false;refresh()}};$('filterCurrent').onclick=()=>{if(!current){toast('无已发布脚本');return}$('scriptFilter').value=current.script_id;refresh(true)};$('reset').onclick=()=>{['source','level','search','scriptFilter','runFilter'].forEach(id=>$(id).value='');refresh(true)};for(const id of ['source','level','search','scriptFilter','runFilter'])$(id).addEventListener('change',()=>refresh(true));for(const id of ['search','scriptFilter','runFilter'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter')refresh(true)});
 (async()=>{try{templates=await api('templates');renderLibrary(true);await readScript()}catch(e){toast(e.message,true)}length();refresh(true);setInterval(()=>{if($('auto').checked&&!page&&!$('logList').querySelector('details[open]'))refresh()},2500)})();
 
-let pairExpiry
-$('pairWatch').onclick=async()=>{
+async function showPairCode(rotate=false){
   const button=$('pairWatch'), output=$('pairCode')
+  if(button.disabled)return
   button.disabled=true
   try {
-    const result=await api('admin/pair',{method:'POST'})
-    output.textContent=result.code+'（5 分钟内有效）'
-    clearTimeout(pairExpiry)
-    pairExpiry=setTimeout(()=>{output.textContent='配对码已过期'},result.expires_in*1000)
-  } catch(e){toast(e.message,true)}
+    const result=await api('admin/pair',{method:rotate?'POST':'GET'})
+    output.textContent=result.code || (result.state==='used'?'已配对':'已锁定')
+  } catch(e){output.textContent='读取失败';toast(e.message,true)}
   finally{button.disabled=false}
 }
+$('pairWatch').onclick=()=>showPairCode(true)
+showPairCode()
+setInterval(()=>{if(!document.hidden)showPairCode()},15000)
