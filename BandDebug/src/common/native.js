@@ -1,10 +1,17 @@
-// 静态字面量 require 便于 toolkit 识别 feature；逐个捕获运行时失败。
+// 静态 import 对照测试
+import nativeServiceclient from '@system.serviceclient'
+import nativeAlarm from '@system.alarm'
+import nativeBattery from '@system.battery'
+
+// 记录原生模块加载异常
 export const loadErrors = {}
+
+// 统一模块加载及错误处理
 function load(name, fn) {
   try {
     const m = fn()
 
-    if (!m) {
+    if (m === null || m === undefined) {
       loadErrors[name] = 'MODULE_RETURNED_EMPTY'
       return null
     }
@@ -15,19 +22,77 @@ function load(name, fn) {
     return null
   }
 }
+
+// 原生 API 注册
 export const api = {
-  fetch: load('fetch', () => require('@system.fetch')),
-  interconnect: load('interconnect', () => require('@system.interconnect')),
-  file: load('file', () => require('@system.file')),
-  storage: load('storage', () => require('@system.storage')),
-  device: load('device', () => require('@system.device')),
-  battery: load('battery', () => require('@system.battery')),
-  vibrator: load('vibrator', () => require('@system.vibrator')),
-  sensor: load('sensor', () => require('@system.sensor')),
-  brightness: load('brightness', () => require('@system.brightness')),
-  alarm: load('alarm', () => require('@system.alarm')),
+  fetch: load(
+    'fetch',
+    () => require('@system.fetch')
+  ),
+
+  interconnect: load(
+    'interconnect',
+    () => require('@system.interconnect')
+  ),
+
+  file: load(
+    'file',
+    () => require('@system.file')
+  ),
+
+  storage: load(
+    'storage',
+    () => require('@system.storage')
+  ),
+
+  device: load(
+    'device',
+    () => require('@system.device')
+  ),
+
+  battery: load(
+    'battery',
+    () => require('@system.battery')
+  ),
+
+  vibrator: load(
+    'vibrator',
+    () => require('@system.vibrator')
+  ),
+
+  sensor: load(
+    'sensor',
+    () => require('@system.sensor')
+  ),
+
+  brightness: load(
+    'brightness',
+    () => require('@system.brightness')
+  ),
+
+  alarm: load(
+    'alarm',
+    () => require('@system.alarm')
+  ),
+
   serviceclient: load(
-  'serviceclient',
-  () => require('@system.serviceclient')
-)
+    'serviceclient',
+    () => require('@system.serviceclient')
+  ),
+
+  // 静态 import 对照组
+  staticServiceclient: load(
+    'staticServiceclient',
+    () => nativeServiceclient
+  ),
+
+  staticAlarm: load(
+    'staticAlarm',
+    () => nativeAlarm
+  ),
+
+  staticBattery: load(
+    'staticBattery',
+    () => nativeBattery
+  )
 }
