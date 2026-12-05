@@ -44,3 +44,7 @@ curl -u "$BD_ADMIN_USER:$BD_ADMIN_PASSWORD" \
 `GET /api/debug/templates` 仍返回数组。新增字段 `mode`：`safe`、`manual`、`probe`，表示测试操作类型而非机型兼容性。Web 一键发布复用 `POST /api/debug/admin/scripts`；设备 API 无变化。
 
 管理员打开控制台时，页面读取 GET /api/debug/admin/pair 并显示四位码。首次打开时生成，刷新和服务重启保留当前码，没有时间限制。POST 同一路径可手动换码。手表成功配对后码失效，连续输错五次会锁定；管理员可在页面换码。状态文件 pairing.json 与数据日志保存在同一持久目录。
+
+管理页「服务端请求记录」记录本服务收到的 HTTP 请求。每条记录包含请求 ID、时间、方法、路由、查询参数、请求和响应头、正文预览、HTTP 状态、耗时和服务端处理原因。管理员可按接口路径、请求 ID 或错误状态筛选，展开详情，用「更早请求」分页。返回头 X-Request-ID 可关联客户端错误。请求记录接口为 GET /api/debug/admin/requests，支持 filter、errors=1、before。
+
+数据目录下 requests.jsonl 每 500 条轮转，保留一个历史文件。正文预览最多 4096 字节，超过 96 KiB 捕获上限的正文仅注明大小。凭据、配对码及敏感头值会脱敏，静态资源、整库导出和请求记录列表不复制到响应预览。仅记录到达此服务的请求；入口转发失败或手表本地存储错误需在对应端查看。

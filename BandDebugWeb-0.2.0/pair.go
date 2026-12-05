@@ -77,6 +77,7 @@ func (s *Server) registerPairing(m *http.ServeMux) {
 		defer mu.Unlock()
 		p, err := loadPair(path)
 		if err != nil && !os.IsNotExist(err) {
+			detail(w, "读取配对状态失败")
 			problem(w, 503, "pairing unavailable")
 			return
 		}
@@ -94,6 +95,7 @@ func (s *Server) registerPairing(m *http.ServeMux) {
 				}
 			}
 			if savePair(path, p) != nil {
+				detail(w, "保存配对状态失败")
 				problem(w, 503, "pairing unavailable")
 				return
 			}
@@ -129,8 +131,18 @@ func (s *Server) registerPairing(m *http.ServeMux) {
 		defer mu.Unlock()
 		p, err := loadPair(path)
 		if err != nil && !os.IsNotExist(err) {
+			detail(w, "读取配对状态失败")
 			problem(w, 503, "pairing unavailable")
 			return
+		}
+		why := "配对码不匹配"
+		switch {
+		case os.IsNotExist(err):
+			why = "尚未生成配对码"
+		case p.Code == "":
+			why = "配对码已兑换"
+		case p.Attempts <= 0:
+			why = "配对码已锁定"
 		}
 		ok := false
 		if p.Attempts > 0 {
@@ -141,14 +153,17 @@ func (s *Server) registerPairing(m *http.ServeMux) {
 				p.Code = ""
 			}
 			if savePair(path, p) != nil {
+				detail(w, "保存配对状态失败")
 				problem(w, 503, "pairing unavailable")
 				return
 			}
 		}
 		if !ok {
+			detail(w, why)
 			problem(w, 401, "invalid or inactive pairing code")
 			return
 		}
+		detail(w, "配对成功，已签发设备凭据")
 		jsonOut(w, 200, map[string]string{"token": s.pairedBearer()})
 	})
 }
