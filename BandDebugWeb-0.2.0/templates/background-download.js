@@ -61,7 +61,7 @@ return test('background.download', function () {
 
     try {
       api.request.download({
-        url: 'https://xiaomi-watch.t.daozzg.com/debug/data?seconds=90',
+        url: 'http://xiaomi-watch.t.daozzg.com/debug/data?seconds=90',
         filename: 'banddebug-background-stream.txt',
         success: function (response) {
           var token = response && response.token;
