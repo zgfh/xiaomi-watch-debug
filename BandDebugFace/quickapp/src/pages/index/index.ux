@@ -86,29 +86,27 @@
 </style>
 <script>
 import { journal } from '../../common/logger.js'
-import { getScript, sendLogs } from '../../common/debug-api.js'
+import { getScript } from '../../common/debug-api.js'
 import { pairDevice, verifyDevice } from '../../common/device-auth.js'
 import { reason } from '../../common/errors.js'
 import { transportEvents, modes, selectMode, currentMode, connect, disconnect, connectionState } from '../../common/transport.js'
-import { runRemote, stop, isRunning, lifecycle, confirmMotor, finishIfIdle } from '../../common/runtime.js'
+import { runRemote, stop, lifecycle, confirmMotor, finishIfIdle } from '../../common/runtime.js'
 import { tests, runTest, runSafe } from '../../common/tests.js'
 import { validateScript, safe } from '../../common/core.js'
 import { config } from '../../common/config.js'
 import { syncLua, probeLua, getLuaLogs, uploadLua } from '../../common/lua-bridge.js'
 import { cases, runProbes, isSleep } from '../../common/fetch-tests.js'
+import { initializeJournal } from '../../common/logger.js'
+import { setAutomationForeground, uploadPendingLogs } from '../../common/automation.js'
 const working=Object.create(null)
-let downloaded=null, ticker=null, visible=false, initialising=null
+let downloaded=null, ticker=null, visible=false
 const titles=['远程代码','内置测试','震动/息屏','日志','通信','Lua 表盘','Fetch 测试','设备配对']
 export default {
   private: {detailPage:0,detailPages:1,page:0,pageTitle:'远程代码',status:'就绪',statusText:'',statusPage:0,testStatus:'尚未运行',networkStatus:'Native Fetch',authStatus:'可配对或校验已有凭据',uploadStatus:'尚未上传',syncStatus:'尚未同步',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',bridgeState:'',modeName:'Native Fetch',probeIndex:0,probeName:'模块',probeResult:'',digits:'',row1:['1','2','3','4','5'],row2:['6','7','8','9','0'],luaInfo:''},
-  onInit(){this.prepareJournal().catch(e=>{this.logCount='日志恢复 · '+reason(e)});this.refresh()},
-  prepareJournal(){
-    if(journal.ready)return Promise.resolve()
-    if(!initialising)initialising=journal.init().catch(e=>{initialising=null;throw e})
-    return initialising
-  },
-  onShow(){visible=true;lifecycle('show');this.refresh();if(ticker)clearInterval(ticker);ticker=setInterval(()=>{finishIfIdle();if(visible)this.refresh()},1000)},
-  onHide(){visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('hide')},
+  onInit(){initializeJournal().catch(e=>{this.logCount='日志恢复 · '+reason(e)});this.refresh()},
+  prepareJournal(){return initializeJournal()},
+  onShow(){visible=true;setAutomationForeground(true);lifecycle('show');this.refresh();if(ticker)clearInterval(ticker);ticker=setInterval(()=>{finishIfIdle();if(visible)this.refresh()},1000)},
+  onHide(){visible=false;setAutomationForeground(false);if(ticker)clearInterval(ticker);ticker=null;lifecycle('hide')},
   onDestroy(){journal.pause=true;disconnect();this.digits='';visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('destroy');stop()},
   prevPage(){this.page=(this.page+titles.length-1)%titles.length;this.refresh()},nextPage(){this.page=(this.page+1)%titles.length;this.refresh()},
   prevTest(){this.testIndex=(this.testIndex+tests.length-1)%tests.length;this.refresh()},nextTest(){this.testIndex=(this.testIndex+1)%tests.length;this.refresh()},
@@ -144,7 +142,7 @@ export default {
   executeCode(){this.localTest('执行 JS',()=>{if(!downloaded)throw new Error('请先同步代码');return runRemote(downloaded)})},
   upload(){return this.action('uploadStatus','日志上传',async()=>{
     await this.prepareJournal()
-    const n=await journal.upload(sendLogs)
+    const n=await uploadPendingLogs(true)
     return '已确认 '+n+' 条'
   })},
   safeTests(){this.localTest('批量测试',()=>runSafe())},selectedTest(){if(tests[this.testIndex].id==='sleep'){this.sleepTest();return}this.localTest('测试中',()=>runTest(tests[this.testIndex].id))},

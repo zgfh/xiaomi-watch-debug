@@ -679,5 +679,16 @@
   "seconds": 5,
   "mode": "safe",
   "note": "后台测试结束后重新打开应用执行。"
+},
+{
+  "id": "js.background-download",
+  "name": "后台持续下载 + 60 秒震动",
+  "runtime": "js",
+  "category": "后台运行",
+  "file": "background-download.js",
+  "expected": "system.request 下载 90 秒；启动后注册 60 秒定时器并调用长震动，记录回调和下载状态。",
+  "seconds": 90,
+  "mode": "manual",
+  "note": "发布后手环会自动获取并执行。看到下载开始后息屏，观察 60 秒附近震动；亮屏后查看日志。系统息屏调度仍可能延迟回调。"
 }
 ]

@@ -12,3 +12,9 @@ const store={
   write(slot,text){return invoke(api.file,'writeText',{uri:'internal://files/banddebug-journal-'+slot+'.json',text,append:false},5000)}
 }
 export const journal=new Journal(store,{maxLogs:config.maxLogs,maxChars:config.maxJournalChars,maxData:config.maxLogDataChars})
+let initialization=null
+export function initializeJournal(){
+  if(journal.ready)return Promise.resolve()
+  if(!initialization)initialization=journal.init().catch(error=>{initialization=null;throw error})
+  return initialization
+}

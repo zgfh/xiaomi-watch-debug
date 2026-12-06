@@ -1,6 +1,8 @@
 <script>
+import { startAutomation, stopAutomation } from './common/automation.js'
+
 export default {
-  onCreate() {},
-  onDestroy() {}
+  onCreate() { startAutomation() },
+  onDestroy() { stopAutomation() }
 }
 </script>

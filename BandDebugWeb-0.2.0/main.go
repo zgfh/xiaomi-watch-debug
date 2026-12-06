@@ -251,6 +251,7 @@ func (s *Server) handler() http.Handler {
 			history.page(w, r)
 		}
 	})
+	m.HandleFunc("/debug/data", s.debugData)
 	registerProbes(m)
 	s.registerPairing(m)
 	m.HandleFunc("/api/debug/auth/check", func(w http.ResponseWriter, r *http.Request) {
@@ -341,6 +342,6 @@ func main() {
 	s := &Server{store, env("BD_ADMIN_USER", "admin"), password, token}
 	addr := env("BD_ADDR", "127.0.0.1:8080")
 	log.Printf("BandDebug Web listening on %s", addr)
-	srv := &http.Server{Addr: addr, Handler: s.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
+	srv := &http.Server{Addr: addr, Handler: s.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
 	log.Fatal(srv.ListenAndServe())
 }

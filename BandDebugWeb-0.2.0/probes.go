@@ -14,6 +14,69 @@ import (
 )
 
 var probeID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
+var debugDataSlots = make(chan struct{}, 2)
+
+func debugDataDuration(raw string) (time.Duration, error) {
+	seconds := 90
+	if raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > 180 {
+			return 0, fmt.Errorf("seconds must be between 1 and 180")
+		}
+		seconds = parsed
+	}
+	return time.Duration(seconds) * time.Second, nil
+}
+
+func (s *Server) debugData(w http.ResponseWriter, r *http.Request) {
+	if !method(w, r, http.MethodGet) {
+		return
+	}
+	duration, err := debugDataDuration(r.URL.Query().Get("seconds"))
+	if err != nil {
+		problem(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	select {
+	case debugDataSlots <- struct{}{}:
+		defer func() { <-debugDataSlots }()
+	default:
+		problem(w, http.StatusTooManyRequests, "download probe busy")
+		return
+	}
+	flusher := http.NewResponseController(w)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="banddebug-stream.txt"`)
+	w.Header().Set("Cache-Control", "no-store, no-transform")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	start := time.Now()
+	deadline := start.Add(duration)
+	tick := 0
+	for time.Now().Before(deadline) {
+		if r.Context().Err() != nil {
+			return
+		}
+		if _, err := fmt.Fprintf(w, "tick=%d at=%s\n", tick, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+			return
+		}
+		if err := flusher.Flush(); err != nil {
+			return
+		}
+		tick++
+		wait := time.Until(deadline)
+		if wait > time.Second {
+			wait = time.Second
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-r.Context().Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}
 
 func registerProbes(m *http.ServeMux) {
 	var mu sync.Mutex

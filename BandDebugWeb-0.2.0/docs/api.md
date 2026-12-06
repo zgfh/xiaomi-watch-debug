@@ -2,6 +2,10 @@
 
 设备请求：`Authorization: Bearer $BD_DEVICE_TOKEN`。管理请求：Basic Auth；POST/DELETE 额外 `X-BandDebug-Admin: 1`（浏览器页面自动添加）。所有 JSON 时间戳毫秒，Lua 实际秒级精度。
 
+## 持续下载探针
+
+- `GET /debug/data?seconds=90` 立即返回 `200 text/plain`，随后每秒写入并 Flush 一条短文本，默认持续 90 秒。`seconds` 范围为 1–180；超出范围返回 400，同时最多允许两个并发探针。客户端断开会立即结束处理。此接口不要求设备 Token，仅供 `system.request.download` 后台运行测试使用。
+
 ## 兼容前版设备接口
 
 - `GET /api/debug/script?runtime=js` 或 `lua` → `{"script_id":null}` 或 `{"script_id":"32位hex","name":"...","code":"...","runtime":"js","published_at":1796361600000}`。
