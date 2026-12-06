@@ -70,6 +70,14 @@
       <div class="row"><text class="nav" onclick="eraseDigit">退格</text><text class="nav" onclick="submitCode">配对</text></div>
       <text class="button" onclick="verifyAuth">校验已有凭据</text>
     </div>
+    <div class="panel" if="{{page === 8}}">
+      <text class="button" onclick="startAutoTasks">开始自动轮询</text>
+      <text class="button danger" onclick="stopAutoTasks">停止轮询</text>
+      <text class="small">{{autoStatus}}</text>
+      <text class="small">当前阶段：{{autoTaskState}}</text>
+      <text class="small">自动任务日志</text>
+      <text class="small auto-log">{{autoLogText}}</text>
+    </div>
   </div>
 </template>
 <style>
@@ -83,6 +91,7 @@
 .button { width: 302px; height: 50px; margin-top: 6px; border-radius: 10px; background-color: #243945; color: #e4f4f7; font-size: 23px; text-align: center; }
 .danger { background-color: #563030; }
 .small { width: 302px; font-size: 17px; color: #c4d0d6; margin-top: 5px; }
+.auto-log { font-size: 14px; height: 148px; }
 </style>
 <script>
 import { journal } from '../../common/logger.js'
@@ -97,15 +106,16 @@ import { config } from '../../common/config.js'
 import { syncLua, probeLua, getLuaLogs, uploadLua } from '../../common/lua-bridge.js'
 import { cases, runProbes, isSleep } from '../../common/fetch-tests.js'
 import { initializeJournal } from '../../common/logger.js'
-import { setAutomationForeground, uploadPendingLogs } from '../../common/automation.js'
+import { setAutomationForeground, uploadPendingLogs, startAutomation, stopAutomation, isAutomationActive, getAutomationStatus } from '../../common/automation.js'
 const working=Object.create(null)
 let downloaded=null, ticker=null, visible=false
-const titles=['远程代码','内置测试','震动/息屏','日志','通信','Lua 表盘','Fetch 测试','设备配对']
+function automationPhase(){const status=getAutomationStatus();const names={connecting:'连接中',connected:'已连接',checking:'查询任务中',waiting:'等待任务',downloading:'下载中',executing:'执行中',queued:'排队等待',uploading:'上传日志中',completed:'已完成',error:'异常','upload-error':'日志上传失败','pairing-required':'需要配对','storage-error':'本地存储异常','journal-error':'日志初始化失败'};return (names[status.state]||'等待启动')+(status.detail?' · '+status.detail:'')}
+const titles=['远程代码','内置测试','震动/息屏','日志','通信','Lua 表盘','Fetch 测试','设备配对','自动任务']
 export default {
-  private: {detailPage:0,detailPages:1,page:0,pageTitle:'远程代码',status:'就绪',statusText:'',statusPage:0,testStatus:'尚未运行',networkStatus:'Native Fetch',authStatus:'可配对或校验已有凭据',uploadStatus:'尚未上传',syncStatus:'尚未同步',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',bridgeState:'',modeName:'Native Fetch',probeIndex:0,probeName:'模块',probeResult:'',digits:'',row1:['1','2','3','4','5'],row2:['6','7','8','9','0'],luaInfo:''},
+  private: {detailPage:0,detailPages:1,page:0,pageTitle:'远程代码',status:'就绪',statusText:'',statusPage:0,testStatus:'尚未运行',networkStatus:'Native Fetch',authStatus:'可配对或校验已有凭据',uploadStatus:'尚未上传',syncStatus:'尚未同步',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',bridgeState:'',modeName:'Native Fetch',probeIndex:0,probeName:'模块',probeResult:'',digits:'',row1:['1','2','3','4','5'],row2:['6','7','8','9','0'],luaInfo:'',autoStatus:'尚未开始',autoTaskState:'等待启动',autoLogText:'点击开始后自动轮询并显示日志'},
   onInit(){initializeJournal().catch(e=>{this.logCount='日志恢复 · '+reason(e)});this.refresh()},
   prepareJournal(){return initializeJournal()},
-  onShow(){visible=true;setAutomationForeground(true);lifecycle('show');this.refresh();if(ticker)clearInterval(ticker);ticker=setInterval(()=>{finishIfIdle();if(visible)this.refresh()},1000)},
+  onShow(){visible=true;setAutomationForeground(true);lifecycle('show');this.refresh();this.autoTaskState=automationPhase();if(ticker)clearInterval(ticker);ticker=setInterval(()=>{finishIfIdle();if(visible){this.refresh();this.autoTaskState=automationPhase()}},1000)},
   onHide(){visible=false;setAutomationForeground(false);if(ticker)clearInterval(ticker);ticker=null;lifecycle('hide')},
   onDestroy(){journal.pause=true;disconnect();this.digits='';visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('destroy');stop()},
   prevPage(){this.page=(this.page+titles.length-1)%titles.length;this.refresh()},nextPage(){this.page=(this.page+1)%titles.length;this.refresh()},
@@ -119,7 +129,7 @@ export default {
     if(this.statusText!==text){this.statusText=text;this.statusPage=0}
     const pages=Math.ceil(text.length/24)
     this.status=pages>1?(this.statusPage+1)+'/'+pages+' '+text.slice(this.statusPage*24,(this.statusPage+1)*24):text
-    this.bridgeState=currentMode()+' '+connectionState();this.modeName=currentMode()==='simple'?'SimpleFetch':'Native Fetch';this.probeName=cases(currentMode())[this.probeIndex];this.pageTitle=titles[this.page];this.testLabel=(this.testIndex+1)+'/'+tests.length+' '+tests[this.testIndex].name;this.logCount='待上传 '+journal.records.length+' 条 | 丢弃 '+journal.dropped;this.logIndex=Math.min(this.logIndex,Math.max(0,journal.records.length-1));const rec=journal.records[journal.records.length-1-this.logIndex];if(this.page===3){const text=rec?new Date(rec.timestamp).toLocaleTimeString()+' '+rec.level+' '+rec.message+'\n'+JSON.stringify(rec.data):'暂无日志';this.detailPages=Math.max(1,Math.ceil(text.length/96));this.detailPage=Math.min(this.detailPage,this.detailPages-1);this.logText=text.slice(96*this.detailPage,96*(this.detailPage+1))}const events=transportEvents();this.transportText=events.slice(-3).map(e=>e.message+' '+JSON.stringify(safe(e.data,160))).join('\n').slice(0,350)||'暂无通信';if(journal.error)this.logCount+=' '+journal.error;},
+    this.bridgeState=currentMode()+' '+connectionState();this.modeName=currentMode()==='simple'?'SimpleFetch':'Native Fetch';this.probeName=cases(currentMode())[this.probeIndex];this.pageTitle=titles[this.page];this.testLabel=(this.testIndex+1)+'/'+tests.length+' '+tests[this.testIndex].name;this.logCount='待上传 '+journal.records.length+' 条 | 丢弃 '+journal.dropped;this.logIndex=Math.min(this.logIndex,Math.max(0,journal.records.length-1));const rec=journal.records[journal.records.length-1-this.logIndex];if(this.page===3){const text=rec?new Date(rec.timestamp).toLocaleTimeString()+' '+rec.level+' '+rec.message+'\n'+JSON.stringify(rec.data):'暂无日志';this.detailPages=Math.max(1,Math.ceil(text.length/96));this.detailPage=Math.min(this.detailPage,this.detailPages-1);this.logText=text.slice(96*this.detailPage,(this.detailPage+1)*96)}this.autoStatus=isAutomationActive()?'轮询运行中 · 每 5 秒检查':'轮询已停止';const recent=journal.records.slice(-4).reverse();this.autoLogText=recent.length?recent.map(item=>{const data=item.data||{};const detail=data.state?(data.state+(data.detail?' '+data.detail:'')):JSON.stringify(data);return new Date(item.timestamp).toLocaleTimeString()+' '+item.message+' '+String(detail||'').slice(0,42)}).join('\n'):'暂无本地日志';const events=transportEvents();this.transportText=events.slice(-3).map(e=>e.message+' '+JSON.stringify(safe(e.data,160))).join('\n').slice(0,350)||'暂无通信';if(journal.error)this.logCount+=' '+journal.error;},
   async action(channel,label,fn){
     if(working[channel])return
     working[channel]=true
@@ -145,6 +155,8 @@ export default {
     const n=await uploadPendingLogs(true)
     return '已确认 '+n+' 条'
   })},
+  async startAutoTasks(){if(isAutomationActive())return;await this.prepareJournal();journal.add('INFO','automation.user.start',{at:Date.now()});this.autoStatus='正在初始化';startAutomation();this.refresh()},
+  stopAutoTasks(){if(!isAutomationActive())return;journal.add('INFO','automation.user.stop',{at:Date.now()});stopAutomation();this.refresh()},
   safeTests(){this.localTest('批量测试',()=>runSafe())},selectedTest(){if(tests[this.testIndex].id==='sleep'){this.sleepTest();return}this.localTest('测试中',()=>runTest(tests[this.testIndex].id))},
   shortMotor(){this.localTest('短震动',()=>runTest('short'))},longMotor(){this.localTest('长震动',()=>runTest('long'))},sleepTest(){return this.localTest('息屏测试',()=>{journal.pause=true;disconnect();return runTest('sleep')})},checkConnection(){this.localTest('检测蓝牙',()=>runTest('ble'))},
   nextMode(){this.action('networkStatus','切换网络',()=>{selectMode(modes[(modes.indexOf(currentMode())+1)%modes.length]);this.probeIndex=0;return connectionState()})},

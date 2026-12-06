@@ -88,6 +88,7 @@ async function pollOnce(fromForeground = false) {
       reportStatus('connected')
     }
 
+    reportStatus('checking', '', '检查远程任务')
     const script = await getScript('js')
     if (!script || !script.script_id) {
       if (!running) reportStatus('waiting')
@@ -95,8 +96,12 @@ async function pollOnce(fromForeground = false) {
     }
     const task = validateScript(script, config.maxScriptChars)
     taskId = task.script_id
-    if (running && queuedTaskId === taskId) return
+    if (running && queuedTaskId === taskId) {
+      reportStatus('queued', taskId, '当前测试结束后再执行')
+      return
+    }
     if (taskId === lastTaskId) {
+      if (running) reportStatus('executing', taskId, '任务运行中')
       if (!running && currentStatus.state !== 'completed') reportStatus('waiting', taskId, '已执行，跳过重复任务')
       return
     }
@@ -180,11 +185,19 @@ export function startAutomation() {
 }
 
 export function setAutomationForeground(value) {
-  if (foreground) {
+  if (value) {
     pausePollingForTest = false
     pollOnce(true)
     uploadPendingLogs()
   }
+}
+
+export function isAutomationActive() {
+  return started
+}
+
+export function getAutomationStatus() {
+  return { ...currentStatus }
 }
 
 export function stopAutomation() {
