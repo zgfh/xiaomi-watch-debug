@@ -18,6 +18,7 @@
       <text class="button danger" onclick="stopRun">停止测试</text>
     </div>
     <div class="panel" if="{{page === 1}}">
+      <text class="button" onclick="backgroundTest">后台接口检测</text>
       <text class="button" onclick="safeTests">一键安全测试</text>
       <text class="button" onclick="prevTest">上一个测试</text>
       <text class="small">{{testLabel}}</text>
@@ -133,7 +134,7 @@ export default {
     const n=await journal.upload(sendLogs)
     return '已确认 '+n+' 条'
   })},
-  safeTests(){this.localTest('批量测试',()=>runSafe())},selectedTest(){if(tests[this.testIndex].id==='sleep'){this.sleepTest();return}this.localTest('测试中',()=>runTest(tests[this.testIndex].id))},
+  backgroundTest(){this.localTest('后台接口检测',()=>runTest('background'))},safeTests(){this.localTest('批量测试',()=>runSafe())},selectedTest(){if(tests[this.testIndex].id==='sleep'){this.sleepTest();return}this.localTest('测试中',()=>runTest(tests[this.testIndex].id))},
   shortMotor(){this.localTest('短震动',()=>runTest('short'))},longMotor(){this.localTest('长震动',()=>runTest('long'))},sleepTest(){return this.localTest('息屏测试',()=>{journal.pause=true;disconnect();return runTest('sleep')})},checkConnection(){this.localTest('检测蓝牙',()=>runTest('ble'))},
   nextMode(){this.action('networkStatus','切换网络',()=>{selectMode(modes[(modes.indexOf(currentMode())+1)%modes.length]);this.probeIndex=0;return connectionState()})},
   linkUp(){this.action('networkStatus','网络连接',connect)},linkDown(){disconnect();this.networkStatus=currentMode()==='simple'?'SimpleFetch 已断开':'原生网络由系统管理';this.refresh()},

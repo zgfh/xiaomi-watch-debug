@@ -80,6 +80,12 @@ export const api = {
     () => require('@system.serviceclient')
   ),
 
+  schedule: load('schedule', () => require('@system.schedule')),
+  event: load('event', () => require('@system.event')),
+  audio: load('audio', () => require('@system.audio')),
+  request: load('request', () => require('@system.request')),
+  geolocation: load('geolocation', () => require('@system.geolocation')),
+
   // 静态 import 对照组
   staticServiceclient: load(
     'staticServiceclient',

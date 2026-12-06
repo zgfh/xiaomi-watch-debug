@@ -1,8 +1,8 @@
 {
   "package": "com.daozzg.banddebug",
   "name": "BandDebug",
-  "versionName": "0.5.1",
-  "versionCode": 8,
+  "versionName": "0.5.2",
+  "versionCode": 9,
   "icon": "/common/icon.png",
   "deviceTypeList": ["watch"],
   "minPlatformVersion": 1000,
@@ -18,8 +18,11 @@
     {"name": "system.brightness"},
     {"name": "system.alarm"},
     {"name": "system.serviceclient"},
+    {"name": "system.schedule"},
+    {"name": "system.event"},
     {"name": "system.audio"},
-    {"name": "system.request"}
+    {"name": "system.request"},
+    {"name": "system.geolocation"}
   ],
   "services": [
     {
@@ -35,7 +38,8 @@
     "background": {
       "features": [
         "system.audio",
-        "system.request"
+        "system.request",
+        "system.geolocation"
       ]
     }
   },
