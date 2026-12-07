@@ -1,8 +1,8 @@
 {
   "package": "com.daozzg.banddebug",
   "name": "BandDebug",
-  "versionName": "0.6.2",
-  "versionCode": 12,
+  "versionName": "0.6.3",
+  "versionCode": 13,
   "icon": "/common/icon.png",
   "deviceTypeList": ["watch"],
   "minPlatformVersion": 1000,

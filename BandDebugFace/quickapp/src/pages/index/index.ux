@@ -149,13 +149,13 @@ export default {
   readLuaLogs(){this.action('syncStatus','读取 Lua',async()=>{const records=await getLuaLogs();this.luaInfo='Lua '+records.length+' 条 / '+(records.length?records[records.length-1].message:'');return records.length})},
   uploadLuaLogs(){this.action('uploadStatus','上传 Lua',async()=>{const n=await uploadLua();this.luaInfo='已上传 '+n+' 条；返回表盘应用 ACK';return n})},
   syncCode(){this.action('syncStatus','下载中',async()=>{const s=await getScript();if(!s||s.script_id===null){downloaded=null;this.scriptLabel='无待执行代码';this.scriptPreview='';return}downloaded=validateScript(s,config.maxScriptChars);this.scriptLabel=downloaded.name+' / '+downloaded.script_id;this.scriptPreview=downloaded.code.slice(0,100);journal.add('INFO','script.downloaded',{id:downloaded.script_id,length:downloaded.code.length})})},
-  executeCode(){this.localTest('执行 JS',()=>{if(!downloaded)throw new Error('请先同步代码');return runRemote(downloaded)})},
+  executeCode(){this.localTest('执行 JS',()=>{if(!downloaded)throw new Error('请先同步代码');return runRemote(downloaded,{appBackground:this.$app.$def.appBackground})})},
   upload(){return this.action('uploadStatus','日志上传',async()=>{
     await this.prepareJournal()
     const n=await uploadPendingLogs(true)
     return '已确认 '+n+' 条'
   })},
-  async startAutoTasks(){if(isAutomationActive())return;await this.prepareJournal();journal.add('INFO','automation.user.start',{at:Date.now()});this.autoStatus='正在初始化';startAutomation();this.refresh()},
+  async startAutoTasks(){if(isAutomationActive())return;await this.prepareJournal();journal.add('INFO','automation.user.start',{at:Date.now()});this.autoStatus='正在初始化';startAutomation(this.$app.$def.appBackground);this.refresh()},
   stopAutoTasks(){if(!isAutomationActive())return;journal.add('INFO','automation.user.stop',{at:Date.now()});stopAutomation();this.refresh()},
   safeTests(){this.localTest('批量测试',()=>runSafe())},selectedTest(){if(tests[this.testIndex].id==='sleep'){this.sleepTest();return}this.localTest('测试中',()=>runTest(tests[this.testIndex].id))},
   shortMotor(){this.localTest('短震动',()=>runTest('short'))},longMotor(){this.localTest('长震动',()=>runTest('long'))},sleepTest(){return this.localTest('息屏测试',()=>{journal.pause=true;disconnect();return runTest('sleep')})},checkConnection(){this.localTest('检测蓝牙',()=>runTest('ble'))},

@@ -25,6 +25,7 @@ let uploadPromise = null
 let uploadReturnStatus = null
 let lastErrorKey = ''
 let lastErrorAt = 0
+let appBackground = null
 
 function reportStatus(state, taskId = '', detail = '') {
   if (currentStatus.state === state && currentStatus.task_id === taskId && currentStatus.detail === detail) return
@@ -51,7 +52,7 @@ async function saveLastTask(taskId) {
 
 async function executeTask(task) {
   try {
-    const result = await runRemote(task)
+    const result = await runRemote(task, appBackground ? { appBackground } : {})
     reportStatus('completed', task.script_id, String(result == null ? '完成' : result).slice(0, 160))
     await uploadPendingLogs()
   } catch (error) {
@@ -163,8 +164,9 @@ export async function uploadPendingLogs(propagateFailure = false) {
   return uploadPromise
 }
 
-export function startAutomation() {
+export function startAutomation(backgroundApi = null) {
   if (started) return
+  appBackground = backgroundApi
   started = true
   initializeJournal().then(async () => {
     try {

@@ -686,9 +686,9 @@
   "runtime": "js",
   "category": "后台运行",
   "file": "background-download.js",
-  "expected": "system.request 下载 90 秒；启动后注册 60 秒定时器并调用长震动，记录回调和下载状态。",
+  "expected": "在 app.ux 应用级上下文启动 system.request 下载，并在 app.ux 注册 60 秒定时器；记录息屏/亮屏期间的回调偏差和震动调用。",
   "seconds": 90,
   "mode": "manual",
-  "note": "发布后手环会自动获取并执行。看到下载开始后息屏，观察 60 秒附近震动；亮屏后查看日志。系统息屏调度仍可能延迟回调。"
+  "note": "发布后手环会自动获取并执行。收到 app.ux.armed 后退出应用并息屏，观察 60 秒附近震动；亮屏后查看日志。"
 }
 ]

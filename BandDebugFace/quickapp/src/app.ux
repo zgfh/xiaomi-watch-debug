@@ -1,7 +1,9 @@
 <script>
 import { stopAutomation } from './common/automation.js'
+import appBackground from './common/app-background.js'
 
 export default {
+  appBackground,
   onDestroy() { stopAutomation() }
 }
 </script>

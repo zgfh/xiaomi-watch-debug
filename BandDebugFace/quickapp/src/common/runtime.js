@@ -42,7 +42,7 @@ export async function run(id,fn){
 }
 export function stop(){if(active){const c=active;active=null;c.stop();if(c.abort)c.abort();c.log('run.stopped',{});journal.save().catch(()=>{})}}
 export function finishIfIdle(){if(active&&active.topDone&&active.counts().timers===0&&active.counts().pending===0){const c=active;active=null;c.stop();c.log('run.finished',{});journal.save().catch(()=>{})}}
-export function runRemote(input){const script=validateScript(input,config.maxScriptChars);return run(script.script_id,c=>{
+export function runRemote(input,extraApi={}){const script=validateScript(input,config.maxScriptChars);return run(script.script_id,c=>{
   const fn=compileScript(script.code)
-  return fn(api,c.log,c.warn,c.error,c.consoleProxy,c.call,c.sleep,c.test,(fn,ms)=>c.schedule(fn,ms,false),c.cancel,(fn,ms)=>c.schedule(fn,ms,true),c.cancel)
+  return fn(Object.assign({},api,extraApi),c.log,c.warn,c.error,c.consoleProxy,c.call,c.sleep,c.test,(fn,ms)=>c.schedule(fn,ms,false),c.cancel,(fn,ms)=>c.schedule(fn,ms,true),c.cancel)
 })}
