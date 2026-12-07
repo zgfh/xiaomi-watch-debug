@@ -42,9 +42,10 @@ def fetch(url):
 
 
 def publish():
-    runs = json.loads(api("workflows/ci.yml/runs?branch=main&status=success&per_page=50"))
+    runs = json.loads(api("workflows/ci.yml/runs?branch=main&per_page=50"))
     run = next(r for r in runs["workflow_runs"] if r["event"] in ("push", "workflow_dispatch")
-               and r["head_repository"]["full_name"] == REPO and r["head_branch"] == "main")
+               and r["head_repository"]["full_name"] == REPO and r["head_branch"] == "main"
+               and r["conclusion"] == "success")
     sha = run["head_sha"]
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Invalid commit SHA")
