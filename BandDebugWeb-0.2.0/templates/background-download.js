@@ -13,6 +13,9 @@ return test('background.app-context', function () {
 
   return api.appBackground.startRequestTimerTest({
     runId: runId,
+    request: api.request,
+    vibrator: api.vibrator,
+    file: api.file,
     seconds: 90,
     timerMs: 60000,
     onArmed: function (result) {

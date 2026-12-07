@@ -4,6 +4,8 @@ import appBackground from './common/app-background.js'
 
 export default {
   appBackground,
+  onShow() { appBackground.onLifecycle('show') },
+  onHide() { appBackground.onLifecycle('hide') },
   onDestroy() { stopAutomation() }
 }
 </script>

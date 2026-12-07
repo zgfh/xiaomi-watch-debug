@@ -4,14 +4,34 @@ import nativeVibrator from '@system.vibrator'
 import nativeFile from '@system.file'
 
 let activeTest = null
+const moduleErrors = {}
+
+function describeModule(value) {
+  if (!value) return { loaded: false, keys: [] }
+  try {
+    return { loaded: true, keys: Object.keys(value).sort() }
+  } catch (error) {
+    return { loaded: true, keys: [], inspectError: String(error) }
+  }
+}
 
 function load(name) {
   try {
     const module = require('@system.' + name)
+    if (!module) moduleErrors[name] = 'MODULE_RETURNED_EMPTY'
     return module && (module.default || module)
   } catch (error) {
+    moduleErrors[name] = String(error)
     return null
   }
+}
+
+function methodTypes(value, names) {
+  const result = {}
+  names.forEach(name => {
+    try { result[name] = typeof (value && value[name]) } catch (error) { result[name] = 'throws: ' + String(error) }
+  })
+  return result
 }
 
 function record(runId, message, data) {
@@ -44,12 +64,38 @@ function startRequestTimerTest(options) {
   const importedRequest = nativeRequest && (nativeRequest.default || nativeRequest)
   const importedVibrator = nativeVibrator && (nativeVibrator.default || nativeVibrator)
   const importedFile = nativeFile && (nativeFile.default || nativeFile)
+  const dynamicRequest = load('request')
+  const dynamicVibrator = load('vibrator')
+  const dynamicFile = load('file')
   const request = options.request && typeof options.request.download === 'function'
-    ? options.request : importedRequest && typeof importedRequest.download === 'function' ? importedRequest : load('request')
+    ? options.request : importedRequest && typeof importedRequest.download === 'function' ? importedRequest : dynamicRequest
   const vibrator = options.vibrator && typeof options.vibrator.vibrate === 'function'
-    ? options.vibrator : importedVibrator && typeof importedVibrator.vibrate === 'function' ? importedVibrator : load('vibrator')
+    ? options.vibrator : importedVibrator && typeof importedVibrator.vibrate === 'function' ? importedVibrator : dynamicVibrator
   const file = options.file && typeof options.file.delete === 'function'
-    ? options.file : importedFile && typeof importedFile.delete === 'function' ? importedFile : load('file')
+    ? options.file : importedFile && typeof importedFile.delete === 'function' ? importedFile : dynamicFile
+  const runId = String(options.runId || Date.now())
+  record(runId, 'background.app.api.probe', {
+    request: describeModule(options.request),
+    importedRequest: describeModule(importedRequest),
+    dynamicRequest: describeModule(dynamicRequest),
+    vibrator: describeModule(options.vibrator),
+    importedVibrator: describeModule(importedVibrator),
+    dynamicVibrator: describeModule(dynamicVibrator),
+    file: describeModule(options.file),
+    importedFile: describeModule(importedFile),
+    dynamicFile: describeModule(dynamicFile),
+    methods: {
+      request: methodTypes(request, ['download', 'onDownloadComplete']),
+      vibrator: methodTypes(vibrator, ['vibrate']),
+      file: methodTypes(file, ['delete'])
+    },
+    moduleErrors: { ...moduleErrors },
+    selected: {
+      request: request === options.request ? 'page-api' : request === importedRequest ? 'static-import' : 'dynamic-require',
+      vibrator: vibrator === options.vibrator ? 'page-api' : vibrator === importedVibrator ? 'static-import' : 'dynamic-require',
+      file: file === options.file ? 'page-api' : file === importedFile ? 'static-import' : 'dynamic-require'
+    }
+  })
   if (!request || typeof request.download !== 'function') {
     return Promise.reject(new Error('APP_SYSTEM_REQUEST_UNAVAILABLE'))
   }
@@ -57,7 +103,6 @@ function startRequestTimerTest(options) {
     return Promise.reject(new Error('APP_SYSTEM_VIBRATOR_UNAVAILABLE'))
   }
 
-  const runId = String(options.runId || Date.now())
   const seconds = Math.max(1, Math.min(180, Number(options.seconds) || 90))
   const timerMs = Math.max(5000, Math.min(300000, Number(options.timerMs) || 60000))
   const startedAt = Date.now()
@@ -174,4 +219,9 @@ function startRequestTimerTest(options) {
   }))
 }
 
-export default { startRequestTimerTest }
+function onLifecycle(event) {
+  if (!activeTest) return
+  record(activeTest.runId, 'background.app.lifecycle', { event, at: Date.now() })
+}
+
+export default { startRequestTimerTest, onLifecycle }
