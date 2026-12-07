@@ -32,3 +32,5 @@ BandDebug 0.6.1 基础版与桥接版使用同一自动任务轮询实现：在�
 Go 服务 `/debug/data` 默认流式响应 90 秒，允许 1–180 秒、最多两个并发，不要求设备令牌；每秒写入并 Flush，支持客户端断开。服务器 WriteTimeout 必须长于最长探针（当前 4 分钟）。桌面测试与构建通过；自动轮询、息屏定时器和震动效果仍需手环 9 Pro 实测，轮询本身不代表后台保活。模板检查脚本依赖 Lua 5.4 共享库。
 
 2026-12-07 真机 `service.background` 探测中，`@system.serviceclient` 的静态导入和 `require()` 都返回空模块（`MODULE_RETURNED_EMPTY`），服务未收到连接或 `ARMED`；这不能证明系统完全不支持微服务，只能说明当前 BandDebug/固件组合无法通过客户端接口启动。上一轮息屏下载中 `system.request.download` 持续到服务端 90 秒正常 HTTP 200，但放在页面运行上下文的 JS 定时器晚约 37 秒，回调发生在 `lifecycle.show` 后。下一轮改把后台请求和定时器放进 `app.ux` 应用级上下文，按官方建议验证。
+
+0.6.3 首次 app.ux 测试发现 app.ux 内的动态 `require('@system.request')` 返回空模块，虽然页面上下文 `api.request.download` 可用；失败发生在发起请求前。0.6.4 改为在 app.ux 静态导入，并允许传入页面已验证的 request/vibrator/file 模块作为兼容路径；需安装新版后再测。

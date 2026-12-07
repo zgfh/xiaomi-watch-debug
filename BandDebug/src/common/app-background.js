@@ -1,4 +1,7 @@
 import { initializeJournal, journal } from './logger.js'
+import nativeRequest from '@system.request'
+import nativeVibrator from '@system.vibrator'
+import nativeFile from '@system.file'
 
 let activeTest = null
 
@@ -38,9 +41,15 @@ function startRequestTimerTest(options) {
   options = options || {}
   if (activeTest) return Promise.reject(new Error('APP_BACKGROUND_TEST_ACTIVE'))
 
-  const request = load('request')
-  const vibrator = load('vibrator')
-  const file = load('file')
+  const importedRequest = nativeRequest && (nativeRequest.default || nativeRequest)
+  const importedVibrator = nativeVibrator && (nativeVibrator.default || nativeVibrator)
+  const importedFile = nativeFile && (nativeFile.default || nativeFile)
+  const request = options.request && typeof options.request.download === 'function'
+    ? options.request : importedRequest && typeof importedRequest.download === 'function' ? importedRequest : load('request')
+  const vibrator = options.vibrator && typeof options.vibrator.vibrate === 'function'
+    ? options.vibrator : importedVibrator && typeof importedVibrator.vibrate === 'function' ? importedVibrator : load('vibrator')
+  const file = options.file && typeof options.file.delete === 'function'
+    ? options.file : importedFile && typeof importedFile.delete === 'function' ? importedFile : load('file')
   if (!request || typeof request.download !== 'function') {
     return Promise.reject(new Error('APP_SYSTEM_REQUEST_UNAVAILABLE'))
   }
