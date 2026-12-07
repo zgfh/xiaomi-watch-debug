@@ -4,6 +4,8 @@ GitHub Actions 的 ci.yml 在 main 成功完成后，205 上的 cc-connect 任�
 
 手动复查可在本目录执行 GH_CONFIG_DIR=/root/.config/gh python3 scripts/publish-ci.py。首次发布会核对 Actions 归档摘要、登记下载资源并回读公网文件与资源接口。已验证的同次构建会跳过。
 
+GitHub Actions workflow runs API 的 `status=success` 查询可能暂时漏掉刚完成的成功运行。发布脚本应读取最近运行后按 `conclusion == success` 过滤，避免重复发布旧 RPK。
+
 ## BandDebug Web 部署
 
 205 的 Kubernetes 在 xiaomi-watch-diy 命名空间运行单副本 Deployment banddebug-web。GitOps 清单为 0-project/xiaomi-watch-debug/deployment.yaml。成功的 CI 47346314091 提供 banddebug-web-linux-amd64 产物，其中的 Docker 归档可用 ctr -n k8s.io images import 导入，再按清单标记提交版本。数据目录为 /var/lib/xiaomi-watch-debug/data，归 UID/GID 10001 所有。凭据保存在同命名空间的 banddebug-web-auth Secret，升级时复用。
