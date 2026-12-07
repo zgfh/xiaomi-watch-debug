@@ -67,4 +67,26 @@ func TestRequestDetailsAndPrivacy(t *testing.T) {
 	if row.Reason != "配对码已兑换" || strings.Contains(row.InBody, pair.Code) {
 		t.Fatal("pair replay not diagnosed safely")
 	}
+	detail := call("GET", "/api/debug/admin/requests?id="+id, "", true)
+	status(t, detail, 200)
+	if !strings.Contains(detail.Body.String(), "request_bytes") || !strings.Contains(detail.Body.String(), "response_headers") || strings.Contains(detail.Body.String(), "privateBody") {
+		t.Fatal("full request detail missing or sensitive content leaked")
+	}
+}
+
+func TestAutomationDiagnostics(t *testing.T) {
+	_, s, _ := setup(t)
+	status(t, req(s, "GET", "/api/debug/admin/automation", "", "", false), 401)
+	status(t, req(s, "POST", "/api/debug/admin/scripts", `{"runtime":"js","name":"probe","code":"secret script body"}`, "admin", true), 201)
+	status(t, req(s, "POST", "/api/debug/logs", logBody("quickapp", 1), "device", false), 200)
+	w := req(s, "GET", "/api/debug/admin/automation?limit=10", "", "admin", false)
+	status(t, w, 200)
+	for _, field := range []string{`"task"`, `"device_logs"`, `"last_poll"`, `"last_upload"`, `"request_trace"`, `"published_at"`} {
+		if !strings.Contains(w.Body.String(), field) {
+			t.Fatalf("missing %s in diagnostics", field)
+		}
+	}
+	if strings.Contains(w.Body.String(), "secret script body") {
+		t.Fatal("automation diagnostics exposed executable source")
+	}
 }

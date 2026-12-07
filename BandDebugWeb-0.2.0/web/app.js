@@ -24,8 +24,10 @@ function renderDeviceStatus(rows){
  $('watchScreen').textContent=lifecycle?(lifecycle.message==='lifecycle.hide'?'息屏 / 后台调度':'亮屏'):'未知';
  const steps=$('watchSteps');steps.replaceChildren();events.slice(0,6).reverse().forEach(log=>{const value=logValue(log),item=element('li',(deviceStates[value.state]||value.state||'运行')+' · '+date(log.timestamp));item.title=value.detail||'';steps.append(item)})
 }
-let deviceStateBusy=false;
-async function refreshDeviceStatus(){if(deviceStateBusy)return;deviceStateBusy=true;try{const result=await api('logs?source=quickapp&limit=100');renderDeviceStatus(result.logs||[])}catch(e){$('watchState').textContent='状态读取失败';$('watchDetail').textContent=e.message;$('watchPanel').dataset.state='error'}finally{deviceStateBusy=false}}
+let deviceStateBusy=false,automationData=null;
+async function refreshDeviceStatus(){if(deviceStateBusy)return;deviceStateBusy=true;try{automationData=await api('admin/automation?limit=50');renderDeviceStatus(automationData.device_logs||[]);$('automationData').textContent=JSON.stringify(automationData,null,2)}catch(e){$('watchState').textContent='状态读取失败';$('watchDetail').textContent=e.message;$('watchPanel').dataset.state='error';$('automationData').textContent=e.stack||e.message}finally{deviceStateBusy=false}}
+async function retryBackgroundTest(){const t=templates.find(x=>x.id==='js.background-download');if(!t){toast('找不到后台下载测试模板',true);return}if(!confirm('发布新的后台下载震动测试任务？手环会自动下载并执行。'))return;$('retryBackground').disabled=true;$('automationHint').textContent='正在创建新的任务 ID…';try{const result=await api('admin/scripts',{method:'POST',body:JSON.stringify({runtime:t.runtime,name:t.name+' · 重试 '+new Date().toLocaleTimeString('zh-CN',{hour12:false}),code:t.code})});$('automationHint').textContent='已发布任务 '+result.script_id+'；等待手环轮询、下载、执行并上传日志。';$('scriptFilter').value=result.script_id;refreshDeviceStatus()}catch(e){$('automationHint').textContent='发布失败：'+e.message;toast(e.message,true)}finally{$('retryBackground').disabled=false}}
+$('retryBackground').onclick=retryBackgroundTest;$('refreshAutomation').onclick=refreshDeviceStatus;
 $('jsTab').onclick=()=>switchRuntime('js');$('luaTab').onclick=()=>switchRuntime('lua');$('code').oninput=length;$('code').onkeydown=e=>{if(e.key==='Tab'){e.preventDefault();const el=e.target;el.setRangeText('  ',el.selectionStart,el.selectionEnd,'end');length()}};
 $('template').onchange=()=>{const v=$('template').value;if(!v)return;const list=v[0]==='t'?templates.filter(x=>x.runtime===runtime):history;const d=list[Number(v.slice(1))];if(d&&(!$('code').value||confirm('用选中的代码覆盖当前编辑内容？')))loadDraft(d);$('template').value=''};
 $('loadCurrent').onclick=async()=>{try{await readScript();if(current&&(!$('code').value||confirm('载入当前发布的脚本？')))loadDraft(current);else if(!current)toast('暂无已发布脚本')}catch(e){toast(e.message,true)}};
@@ -75,10 +77,18 @@ async function loadRequests(older=false){
     const list=$('requestRows');list.replaceChildren()
     for(const row of result.rows){
       const entry=document.createElement('details')
-      entry.append(element('summary',new Date(row.at).toLocaleString()+' · '+row.method+' '+row.path+' · HTTP '+row.status+' · '+row.ms+' ms · '+row.reason))
-      for(const [label,value] of Object.entries({'请求 ID':row.id,'查询参数':row.params,'请求 Header':row.request_headers,'请求 Body':row.request_body,'响应 Header':row.response_headers,'响应 Body':row.response_body})){
-        entry.append(element('strong',label),element('pre',typeof value==='string'?(value||'（空）'):JSON.stringify(value,null,2)))
-      }
+      const inCut=row.request_truncated?' · 请求已截断':'' ,outCut=row.response_truncated?' · 响应已截断':''
+      entry.append(element('summary',new Date(row.at).toLocaleString()+' · '+row.method+' '+row.path+' · HTTP '+row.status+' · '+row.ms+' ms · 请求 '+(row.request_bytes||0)+' B'+inCut+' · 响应 '+(row.response_bytes||0)+' B'+outCut+' · '+(row.reason||'')))
+      entry.addEventListener('toggle',async()=>{
+        if(!entry.open||entry.dataset.loaded)return
+        entry.dataset.loaded='loading'
+        try{
+          const full=await api('admin/requests?id='+encodeURIComponent(row.id))
+          const fields={'请求 ID':full.id,'查询参数':full.params,'请求 Header':full.request_headers,'请求 Body':full.request_body,'响应 Header':full.response_headers,'响应 Body':full.response_body,'HTTP 状态 / 耗时 / 服务端原因':{status:full.status,ms:full.ms,reason:full.reason},'正文大小 / 截断':{request_bytes:full.request_bytes,request_truncated:full.request_truncated,response_bytes:full.response_bytes,response_truncated:full.response_truncated}}
+          for(const [label,value] of Object.entries(fields))entry.append(element('strong',label),element('pre',typeof value==='string'?(value||'（空）'):JSON.stringify(value,null,2)))
+          entry.dataset.loaded='yes'
+        }catch(e){entry.append(element('pre','详情读取失败：'+e.message));entry.dataset.loaded='error'}
+      })
       list.append(entry)
     }
     requestBefore=result.next

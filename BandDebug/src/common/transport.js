@@ -5,7 +5,7 @@ import { invoke } from './core.js'
 import { createForward } from './forward-adapter.js'
 
 export const modes = ['native','simple']
-let mode = 'native', bridge, inFlight = false
+let mode = 'native', bridge, inFlight = 0, requestTail = Promise.resolve()
 const events = []
 export function observe(message,data) {
   events.push({timestamp:Date.now(),message,data})
@@ -69,10 +69,12 @@ function nativeRequest(req, record) {
   })
 }
 export async function dispatch(req, record = () => {}) {
-  if (inFlight) throw new Error('已有网络请求')
-  inFlight = true
-  try {
-    if (mode === 'native') return await nativeRequest(req,record)
-    return await client().request(req)
-  } finally {inFlight=false}
+  const selectedMode = mode
+  inFlight++
+  const request = requestTail.then(() => selectedMode === 'native'
+    ? nativeRequest(req,record)
+    : client().request(req))
+  requestTail = request.then(() => undefined, () => undefined)
+  try { return await request }
+  finally { inFlight-- }
 }

@@ -248,8 +248,54 @@ func (s *Server) handler() http.Handler {
 	history := openRequests(filepath.Dir(s.store.f.Name()))
 	m.HandleFunc("/api/debug/admin/requests", func(w http.ResponseWriter, r *http.Request) {
 		if method(w, r, "GET") && s.guard(w, r, false) {
+			if id := r.URL.Query().Get("id"); id != "" {
+				if row, ok := history.detail(id); ok {
+					jsonOut(w, 200, row)
+				} else {
+					problem(w, 404, "request record not found")
+				}
+				return
+			}
 			history.page(w, r)
 		}
+	})
+	m.HandleFunc("/api/debug/admin/automation", func(w http.ResponseWriter, r *http.Request) {
+		if !method(w, r, "GET") || !s.guard(w, r, false) {
+			return
+		}
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		if limit < 1 || limit > 100 {
+			limit = 50
+		}
+		logs, _ := s.store.query(Filter{Source: "quickapp"}, min(limit*4, 400), 0)
+		var status, lifecycle any
+		relevant := make([]Log, 0, limit)
+		for _, row := range logs {
+			if status == nil && row.Message == "device.status" {
+				status = row
+			}
+			if lifecycle == nil && (row.Message == "lifecycle.hide" || row.Message == "lifecycle.show") {
+				lifecycle = row
+			}
+			if row.Message == "device.status" || strings.HasPrefix(row.Message, "lifecycle.") || strings.HasPrefix(row.Message, "background.") || strings.HasPrefix(row.Message, "automation.") {
+				relevant = append(relevant, row)
+				if len(relevant) == limit {
+					break
+				}
+			}
+			if status != nil && lifecycle != nil {
+				if len(relevant) >= limit {
+					break
+				}
+			}
+		}
+		current := s.store.current("js")
+		var task any
+		if current != nil {
+			task = map[string]any{"script_id": current.ID, "name": current.Name, "runtime": current.Runtime, "published_at": current.PublishedAt}
+		}
+		poll, upload, trace := history.automationTrace(8)
+		jsonOut(w, 200, map[string]any{"server_time": time.Now().UTC(), "task": task, "device_status": status, "lifecycle": lifecycle, "device_logs": relevant, "last_poll": poll, "last_upload": upload, "request_trace": trace})
 	})
 	m.HandleFunc("/debug/data", s.debugData)
 	registerProbes(m)

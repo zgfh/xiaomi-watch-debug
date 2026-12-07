@@ -35,8 +35,12 @@ type requestEntry struct {
 	Params    map[string]string `json:"params"`
 	InHeader  map[string]string `json:"request_headers"`
 	InBody    string            `json:"request_body"`
+	InBytes   int64             `json:"request_bytes"`
+	InCut     bool              `json:"request_truncated"`
 	OutHeader map[string]string `json:"response_headers"`
 	OutBody   string            `json:"response_body"`
+	OutBytes  int64             `json:"response_bytes"`
+	OutCut    bool              `json:"response_truncated"`
 }
 
 type requestHistory struct {
@@ -127,11 +131,55 @@ func (h *requestHistory) page(w http.ResponseWriter, r *http.Request) {
 			next = rows[len(rows)-1].Seq
 			break
 		}
+		v.InBody = clip(v.InBody, 4096)
+		v.OutBody = clip(v.OutBody, 4096)
 		rows = append(rows, v)
 	}
 	degraded := h.diskError != nil
 	h.mu.Unlock()
 	jsonOut(w, 200, map[string]any{"rows": rows, "next": next, "disk_error": degraded})
+}
+
+func (h *requestHistory) detail(id string) (requestEntry, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := len(h.rows) - 1; i >= 0; i-- {
+		if h.rows[i].ID == id {
+			return h.rows[i], true
+		}
+	}
+	return requestEntry{}, false
+}
+
+func (h *requestHistory) automationTrace(limit int) (poll, upload *requestEntry, rows []requestEntry) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := len(h.rows) - 1; i >= 0 && len(rows) < limit; i-- {
+		v := h.rows[i]
+		if v.Path != "/api/debug/script" && v.Path != "/api/debug/logs" {
+			continue
+		}
+		if poll == nil && v.Path == "/api/debug/script" {
+			copy := v
+			poll = &copy
+		}
+		if upload == nil && v.Path == "/api/debug/logs" && v.Method == http.MethodPost {
+			copy := v
+			upload = &copy
+		}
+		v.InBody = clip(v.InBody, 1024)
+		v.OutBody = clip(v.OutBody, 1024)
+		rows = append(rows, v)
+	}
+	if poll != nil {
+		poll.InBody = clip(poll.InBody, 1024)
+		poll.OutBody = clip(poll.OutBody, 1024)
+	}
+	if upload != nil {
+		upload.InBody = clip(upload.InBody, 1024)
+		upload.OutBody = clip(upload.OutBody, 1024)
+	}
+	return poll, upload, rows
 }
 
 type preview struct {
@@ -273,16 +321,16 @@ func (s *Server) renderBody(p *preview, contentType, path string, response bool)
 	var v any
 	if json.Unmarshal(b, &v) == nil {
 		raw, _ := json.Marshal(scrubJSON(v))
-		return clip(s.clean(string(raw)), 4096)
+		return clip(s.clean(string(raw)), 65536)
 	}
 	if strings.Contains(contentType, "application/x-www-form-urlencoded") {
 		if q, e := url.ParseQuery(string(b)); e == nil {
 			raw, _ := json.Marshal(s.fields(q, false))
-			return clip(string(raw), 4096)
+			return clip(string(raw), 65536)
 		}
 	}
 	if response && (strings.HasPrefix(contentType, "text/plain") || strings.HasPrefix(contentType, "text/event-stream") || path == "/api/debug/ping" || path == "/api/debug/size" || path == "/api/debug/delay") {
-		return clip(s.clean(string(b)), 4096)
+		return clip(s.clean(string(b)), 65536)
 	}
 	return fmt.Sprintf("[未解析的正文，%d 字节]", p.total)
 }
@@ -334,7 +382,9 @@ func (s *Server) observeRequests(m *http.ServeMux, h *requestHistory) http.Handl
 			} else {
 				reply = s.renderBody(&out.body, w.Header().Get("Content-Type"), route, true)
 			}
-			h.add(requestEntry{ID: rid, At: start.UTC(), Method: clip(s.clean(r.Method), 24), Path: route, Status: out.code, MS: time.Since(start).Milliseconds(), Reason: out.reason, Params: s.fields(r.URL.Query(), false), InHeader: s.fields(r.Header, true), InBody: body, OutHeader: s.fields(w.Header(), true), OutBody: reply})
+			inCut := in.total > captureLimit || strings.Contains(body, "[截断]") || body == "[处理器未读取正文]"
+			outCut := out.body.total > captureLimit || strings.Contains(reply, "[截断]") || out.omit
+			h.add(requestEntry{ID: rid, At: start.UTC(), Method: clip(s.clean(r.Method), 24), Path: route, Status: out.code, MS: time.Since(start).Milliseconds(), Reason: out.reason, Params: s.fields(r.URL.Query(), false), InHeader: s.fields(r.Header, true), InBody: body, InBytes: in.total, InCut: inCut, OutHeader: s.fields(w.Header(), true), OutBody: reply, OutBytes: out.body.total, OutCut: outCut})
 			if recovered != nil {
 				panic(recovered)
 			}
