@@ -36,3 +36,5 @@ Go 服务 `/debug/data` 默认流式响应 90 秒，允许 1–180 秒、最多�
 0.6.3 首次 app.ux 测试发现 app.ux 内的动态 `require('@system.request')` 返回空模块，虽然页面上下文 `api.request.download` 可用；失败发生在发起请求前。0.6.4 改为在 app.ux 静态导入，并允许传入页面已验证的 request/vibrator/file 模块作为兼容路径；需安装新版后再测。
 
 0.6.5 将页面传入、app.ux 静态导入和动态 require 的 request/vibrator/file 模块接口及选择路径写入 `background.app.api.probe` 日志；app.ux 收到 show/hide 时记录后台测试生命周期。Web 模板会传入页面已验证的三个原生模块。基础版 12 项单测通过，基础版及桥接版均由 aiot-toolkit 2.0.5 构建成功；仍需 9 Pro 实机验证下载能否在 app.ux 启动，以及息屏期间 app.ux 定时器/震动实际行为。确认页面收到 `ARMED` 后再执行息屏测试，避免把 API 加载失败误判成后台调度失败。
+
+0.6.6 在首页显示版本号和基础/桥接标识，并把版本写入 `app.version` 与设备状态日志。自动任务分为前台轮询和息屏后台轮询两种；后台模式由 app.ux 运行 5 秒调度回调，并用 180 秒 `system.request.download` 流续期后台运行，用户停止后不再重启流。后台回调会复用页面的既有任务下载、执行和日志上传协议，息屏期间是否能跨上下文触发页面轮询仍需真机验证。后台下载震动助手接受 Web 脚本传入的 `timerOffsets`，网页保留单次 60 秒测试，并新增可配置的三次震动模板；默认 60/90/180 秒。基础版 12 项与桥接版 13 项单测通过，两个 RPK 均由 aiot-toolkit 2.0.5 本地构建成功。Go 工具链在当前构建机缺失，Web 服务需以 CI 的 Go 测试与容器产物验证。

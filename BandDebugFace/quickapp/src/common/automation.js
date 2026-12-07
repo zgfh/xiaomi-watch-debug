@@ -26,6 +26,8 @@ let uploadReturnStatus = null
 let lastErrorKey = ''
 let lastErrorAt = 0
 let appBackground = null
+let backgroundPollState = 'disabled'
+let automationMode = 'foreground'
 
 function reportStatus(state, taskId = '', detail = '') {
   if (currentStatus.state === state && currentStatus.task_id === taskId && currentStatus.detail === detail) return
@@ -35,7 +37,10 @@ function reportStatus(state, taskId = '', detail = '') {
     task_id: taskId || null,
     detail,
     at: Date.now(),
-    mode: currentMode()
+    mode: currentMode(),
+    app_version: config.versionName,
+    version_code: config.versionCode,
+    build_flavor: config.buildFlavor
   })
 }
 
@@ -63,6 +68,9 @@ async function executeTask(task) {
   } finally {
     executing = false
     pausePollingForTest = false
+    if (appBackground && typeof appBackground.resumeBackgroundKeepalive === 'function') {
+      appBackground.resumeBackgroundKeepalive()
+    }
   }
 }
 
@@ -115,7 +123,10 @@ async function pollOnce(fromForeground = false) {
     queuedTaskId = ''
     await saveLastTask(taskId)
     executing = true
-    pausePollingForTest = task.code.indexOf('background.download.test.start') !== -1
+    pausePollingForTest = task.code.indexOf('background.download.test.start') !== -1 || task.code.indexOf('background.download.multi.start') !== -1
+    if (pausePollingForTest && appBackground && typeof appBackground.pauseBackgroundKeepalive === 'function') {
+      appBackground.pauseBackgroundKeepalive()
+    }
     reportStatus('executing', taskId, task.name)
     executeTask(task)
   } catch (error) {
@@ -164,9 +175,10 @@ export async function uploadPendingLogs(propagateFailure = false) {
   return uploadPromise
 }
 
-export function startAutomation(backgroundApi = null) {
+export function startAutomation(backgroundApi = null, backgroundMode = false) {
   if (started) return
   appBackground = backgroundApi
+  automationMode = backgroundMode ? 'background' : 'foreground'
   started = true
   initializeJournal().then(async () => {
     try {
@@ -175,6 +187,15 @@ export function startAutomation(backgroundApi = null) {
     } catch (error) {
       reportStatus('storage-error', '', reason(error))
     }
+    if (backgroundMode && appBackground && typeof appBackground.startBackgroundPolling === 'function') {
+      const result = appBackground.startBackgroundPolling({
+        request: api.request,
+        file: api.file,
+        onPoll: () => pollOnce()
+      })
+      backgroundPollState = result && result.started ? 'active' : 'failed'
+      journal.add('INFO', 'automation.background.poll.started', result)
+    } else backgroundPollState = backgroundMode ? 'unavailable' : 'disabled'
     pollTimer = setInterval(() => pollOnce(), pollMilliseconds)
     uploadTimer = setInterval(() => uploadPendingLogs(), uploadMilliseconds)
     pollOnce()
@@ -188,7 +209,7 @@ export function startAutomation(backgroundApi = null) {
 
 export function setAutomationForeground(value) {
   if (value) {
-    pausePollingForTest = false
+    if (!executing) pausePollingForTest = false
     pollOnce(true)
     uploadPendingLogs()
   }
@@ -198,8 +219,12 @@ export function isAutomationActive() {
   return started
 }
 
+export function startBackgroundAutomation(backgroundApi = null) {
+  startAutomation(backgroundApi, true)
+}
+
 export function getAutomationStatus() {
-  return { ...currentStatus }
+  return { ...currentStatus, background_poll: backgroundPollState, automation_mode: automationMode }
 }
 
 export function stopAutomation() {
@@ -208,4 +233,8 @@ export function stopAutomation() {
   if (uploadTimer) clearInterval(uploadTimer)
   pollTimer = null
   uploadTimer = null
+  backgroundPollState = 'disabled'
+  if (appBackground && typeof appBackground.stopBackgroundPolling === 'function') {
+    appBackground.stopBackgroundPolling()
+  }
 }

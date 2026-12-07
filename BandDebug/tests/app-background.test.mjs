@@ -18,7 +18,7 @@ test('remote scripts receive the app-level background controller', async () => {
   try {
     const result = await runRemote({
       script_id: 'app-background-test',
-      code: "return api.appBackground.startRequestTimerTest({timerMs: 60000})"
+      code: "return api.appBackground.startRequestTimerTest({timerOffsets: [60000, 90000, 180000]})"
     }, {
       appBackground: {
         startRequestTimerTest(options) {
@@ -30,7 +30,7 @@ test('remote scripts receive the app-level background controller', async () => {
 
     assert.deepEqual(result, { state: 'ARMED' })
     assert.equal(calls.length, 1)
-    assert.equal(calls[0].timerMs, 60000)
+    assert.deepEqual(calls[0].timerOffsets, [60000, 90000, 180000])
   } finally {
     journal.ready = oldReady
     journal.records = oldRecords

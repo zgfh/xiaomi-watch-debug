@@ -1,6 +1,6 @@
 <template>
   <div class="root">
-    <text class="heading">BandDebug</text>
+    <div class="brand-row"><text class="heading">BandDebug</text><text class="version">{{versionLabel}}</text></div>
     <text class="status" onclick="nextStatus">{{status}}</text>
     <div class="row">
       <text class="nav" onclick="prevPage">上一页</text>
@@ -71,7 +71,8 @@
       <text class="button" onclick="verifyAuth">校验已有凭据</text>
     </div>
     <div class="panel" if="{{page === 8}}">
-      <text class="button" onclick="startAutoTasks">开始自动轮询</text>
+      <text class="button" onclick="startAutoTasks">前台自动轮询</text>
+      <text class="button" onclick="startBackgroundAutoTasks">息屏后台轮询</text>
       <text class="button danger" onclick="stopAutoTasks">停止轮询</text>
       <text class="small">{{autoStatus}}</text>
       <text class="small">当前阶段：{{autoTaskState}}</text>
@@ -83,6 +84,8 @@
 <style>
 .root { width: 336px; height: 100%; flex-direction: column; align-items: center; background-color: #101418; padding: 9px; }
 .heading { font-size: 32px; color: #61dfca; height: 42px; }
+.brand-row { flex-direction: row; justify-content: space-between; align-items: center; width: 310px; height: 42px; }
+.version { font-size: 14px; color: #aabdc6; }
 .status { font-size: 18px; color: #aabdc6; width: 310px; height: 48px; }
 .row { flex-direction: row; justify-content: space-between; align-items: center; width: 310px; height: 48px; }
 .nav { color: #61dfca; font-size: 21px; padding: 7px; background-color: #22323b; border-radius: 8px; }
@@ -106,14 +109,14 @@ import { config } from '../../common/config.js'
 import { syncLua, probeLua, getLuaLogs, uploadLua } from '../../common/lua-bridge.js'
 import { cases, runProbes, isSleep } from '../../common/fetch-tests.js'
 import { initializeJournal } from '../../common/logger.js'
-import { setAutomationForeground, uploadPendingLogs, startAutomation, stopAutomation, isAutomationActive, getAutomationStatus } from '../../common/automation.js'
+import { setAutomationForeground, uploadPendingLogs, startAutomation, startBackgroundAutomation, stopAutomation, isAutomationActive, getAutomationStatus } from '../../common/automation.js'
 const working=Object.create(null)
 let downloaded=null, ticker=null, visible=false
 function automationPhase(){const status=getAutomationStatus();const names={connecting:'连接中',connected:'已连接',checking:'查询任务中',waiting:'等待任务',downloading:'下载中',executing:'执行中',queued:'排队等待',uploading:'上传日志中',completed:'已完成',error:'异常','upload-error':'日志上传失败','pairing-required':'需要配对','storage-error':'本地存储异常','journal-error':'日志初始化失败'};return (names[status.state]||'等待启动')+(status.detail?' · '+status.detail:'')}
 const titles=['远程代码','内置测试','震动/息屏','日志','通信','Lua 表盘','Fetch 测试','设备配对','自动任务']
 export default {
-  private: {detailPage:0,detailPages:1,page:0,pageTitle:'远程代码',status:'就绪',statusText:'',statusPage:0,testStatus:'尚未运行',networkStatus:'Native Fetch',authStatus:'可配对或校验已有凭据',uploadStatus:'尚未上传',syncStatus:'尚未同步',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',bridgeState:'',modeName:'Native Fetch',probeIndex:0,probeName:'模块',probeResult:'',digits:'',row1:['1','2','3','4','5'],row2:['6','7','8','9','0'],luaInfo:'',autoStatus:'尚未开始',autoTaskState:'等待启动',autoLogText:'点击开始后自动轮询并显示日志'},
-  onInit(){initializeJournal().catch(e=>{this.logCount='日志恢复 · '+reason(e)});this.refresh()},
+  private: {versionLabel:'v'+config.versionName+' · '+config.buildFlavor,detailPage:0,detailPages:1,page:0,pageTitle:'远程代码',status:'就绪',statusText:'',statusPage:0,testStatus:'尚未运行',networkStatus:'Native Fetch',authStatus:'可配对或校验已有凭据',uploadStatus:'尚未上传',syncStatus:'尚未同步',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',bridgeState:'',modeName:'Native Fetch',probeIndex:0,probeName:'模块',probeResult:'',digits:'',row1:['1','2','3','4','5'],row2:['6','7','8','9','0'],luaInfo:'',autoStatus:'尚未开始',autoTaskState:'等待启动',autoLogText:'点击开始后自动轮询并显示日志'},
+  onInit(){journal.add('INFO','app.version',{version:config.versionName,version_code:config.versionCode,build_flavor:config.buildFlavor});initializeJournal().catch(e=>{this.logCount='日志恢复 · '+reason(e)});this.refresh()},
   prepareJournal(){return initializeJournal()},
   onShow(){visible=true;setAutomationForeground(true);lifecycle('show');this.refresh();this.autoTaskState=automationPhase();if(ticker)clearInterval(ticker);ticker=setInterval(()=>{finishIfIdle();if(visible){this.refresh();this.autoTaskState=automationPhase()}},1000)},
   onHide(){visible=false;setAutomationForeground(false);if(ticker)clearInterval(ticker);ticker=null;lifecycle('hide')},
@@ -155,7 +158,8 @@ export default {
     const n=await uploadPendingLogs(true)
     return '已确认 '+n+' 条'
   })},
-  async startAutoTasks(){if(isAutomationActive())return;await this.prepareJournal();journal.add('INFO','automation.user.start',{at:Date.now()});this.autoStatus='正在初始化';startAutomation(this.$app.$def.appBackground);this.refresh()},
+  async startAutoTasks(){if(isAutomationActive())return;await this.prepareJournal();journal.add('INFO','automation.user.start',{mode:'foreground',at:Date.now()});this.autoStatus='前台轮询初始化中';startAutomation(this.$app.$def.appBackground);this.refresh()},
+  async startBackgroundAutoTasks(){if(isAutomationActive())return;await this.prepareJournal();journal.add('INFO','automation.user.start',{mode:'background',at:Date.now()});this.autoStatus='息屏后台轮询初始化中';startBackgroundAutomation(this.$app.$def.appBackground);this.refresh()},
   stopAutoTasks(){if(!isAutomationActive())return;journal.add('INFO','automation.user.stop',{at:Date.now()});stopAutomation();this.refresh()},
   safeTests(){this.localTest('批量测试',()=>runSafe())},selectedTest(){if(tests[this.testIndex].id==='sleep'){this.sleepTest();return}this.localTest('测试中',()=>runTest(tests[this.testIndex].id))},
   shortMotor(){this.localTest('短震动',()=>runTest('short'))},longMotor(){this.localTest('长震动',()=>runTest('long'))},sleepTest(){return this.localTest('息屏测试',()=>{journal.pause=true;disconnect();return runTest('sleep')})},checkConnection(){this.localTest('检测蓝牙',()=>runTest('ble'))},

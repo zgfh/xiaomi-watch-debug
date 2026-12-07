@@ -20,7 +20,7 @@ return test('background.app-context', function () {
     timerMs: 60000,
     onArmed: function (result) {
       log('background.app-context.armed', result);
-      log('MANUAL', '收到 armed 后退出应用并息屏；60秒附近观察震动，亮屏后查看日志。');
+      log('MANUAL', '收到 armed 后不要退出应用，让手环自然息屏；60秒附近观察长震，90秒后可亮屏查看日志。');
     }
   });
 });

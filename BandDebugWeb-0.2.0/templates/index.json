@@ -689,6 +689,17 @@
   "expected": "在 app.ux 应用级上下文启动 system.request 下载，并在 app.ux 注册 60 秒定时器；记录息屏/亮屏期间的回调偏差和震动调用。",
   "seconds": 90,
   "mode": "manual",
-  "note": "发布后手环会自动获取并执行。收到 app.ux.armed 后退出应用并息屏，观察 60 秒附近震动；亮屏后查看日志。"
+  "note": "发布后手环会自动获取并执行。收到 ARMED 后不要退出应用，让手环自然息屏；观察约60秒的长震；亮屏后查看日志。"
+},
+{
+  "id": "js.background-download-multi",
+  "name": "后台持续下载 + 60/90/180 秒三次震动",
+  "runtime": "js",
+  "category": "后台运行",
+  "file": "background-download-multi.js",
+  "expected": "在 app.ux 保持 180 秒 system.request 下载，并在 60、90、180 秒分别触发长震；记录每次回调偏差、震动调用及生命周期。",
+  "seconds": 180,
+  "mode": "manual",
+  "note": "收到 ARMED 后不要退出应用，让手环自然息屏；在第60、90、180秒观察三次长震，至少保持息屏到第180秒，再亮屏查看日志。"
 }
 ]
