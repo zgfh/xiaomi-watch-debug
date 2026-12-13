@@ -50,6 +50,10 @@ end)
 check('mock data capture and page lifecycle',function()
  click('Next');click('Health data');pageOnPause();pageOnResume();local j=J.open(dir,cfg);local s=table.concat(j.lines);assert(s:find('healthHeartRate'));assert(s:find('lifecycle.pause'));assert(s:find('lifecycle.resume'))
 end)
+check('Lua sensor API inventory stays exploratory and candidate dataman subscription logs evidence',function()
+ click('Next');click('Next');click('Next');click('Inspect Lua sensor modules');click('Subscribe candidate (5)')
+ local s=table.concat(J.open(dir,cfg).lines,'\n');assert(s:find('sensor.lua.module'));assert(s:find('"called":false'));assert(s:find('sensorAccelerometer') or s:find('"key":"accelerometer"'))
+end)
 -- Preserve a real Lua-produced fixture for cross-language parsing test if requested.
 if os.getenv('BD_FIXTURE') then local j=J.open(dir,cfg);local text=assert(J.read(dir..'bd-lua-log-'..j.slot..'.txt',50000));assert(J.write(os.getenv('BD_FIXTURE'),text)) end
 os.execute('rm -rf '..dir)

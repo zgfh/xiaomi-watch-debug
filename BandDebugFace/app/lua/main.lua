@@ -88,12 +88,23 @@ local function subtopic(name)
   end);if ok and h then topics[name]=h end
 end
 local function modules()
-  for _,name in ipairs({'lvgl','dataman','vibrator','topic','activity','navigator','screen','miwear','animengine','io','os'}) do
+  for _,name in ipairs({'lvgl','dataman','vibrator','topic','sensor','accelerometer','motion','imu','gravity','activity','navigator','screen','miwear','animengine','io','os'}) do
     local m=module(name);local names={};if type(m)=='table' then for k,v in pairs(m) do names[tostring(k)]=type(v) end end
     log(m and 'INFO' or 'WARN','module.probe',{name=name,loaded=m~=nil,members=names})
   end
   local ok,fn=pcall(load,'return 42','probe','t',{});local result=ok and type(fn)=='function' and fn()==42
   log('INFO','dynamic.probe',{supported=result,lua=_VERSION,shared=shared,dir=dir})
+end
+local sensorKeys={'accelerometer','sensorAccelerometer','gravity','gravityVector','orientation','gyroscope','magnetometer'}
+local sensorKeyIndex=1
+local function probeSensorModules()
+  start('sensor.module.probe')
+  for _,name in ipairs({'sensor','accelerometer','motion','imu','gravity','dataman'}) do
+    local m=module(name);local members={}
+    if type(m)=='table' then for k,v in pairs(m) do members[tostring(k)]=type(v) end end
+    log(m and 'INFO' or 'WARN','sensor.lua.module',{name=name,loaded=m~=nil,members=members,called=false})
+  end
+  status='Module/API inventory logged; no unknown function invoked'
 end
 local function loadScript()
   if not shared then status='Shared directory unavailable';return end
@@ -117,7 +128,7 @@ local function execute()
 end
 local function applyAck() if shared then local ok,n=journal:ack();if ok then status='ACK cleared '..n end end end
 local names={'WATCH_FACE','TARGET_DONE','SYSTEM_EVENT','CLOCK_ALARM','HEALTH_ALERT','CROWN','KEY_BOARD','SYSTEM_OPRATION'}
-local pages={'Remote Lua','Vibration','Timers / Sleep','Data / Topics','Environment','Logs'}
+local pages={'Remote Lua','Vibration','Timers / Sleep','Data / Topics','Environment','Logs','Sensor Probe'}
 local function action(fn) return function() if not alive then return end;local ok,e=pcall(fn);if not ok then status='ERROR '..tostring(e);log('ERROR','ui.throw',tostring(e)) end;if visible() then render() end end end
 local function label(x,y,w,h,text,size,col) return lvgl.Label(root,{x=x,y=y,w=w,h=h,text=text,font_size=size,text_color=col or '#E6F1F5',bg_opa=0,text_align=lvgl.ALIGN.CENTER}) end
 local function button(i,y)
@@ -133,7 +144,7 @@ end
 local function display(i,text,fn) local b=buttons[i];if text then b.obj:clear_flag(lvgl.FLAG.HIDDEN);b.label:set{text=text};b.fn=fn else b.obj:add_flag(lvgl.FLAG.HIDDEN);b.fn=nil end end
 render=function()
   if not visible() or not ui then return end
-  ui.title:set{text=pages[p]..' '..p..'/6'};ui.status:set{text=status:sub(1,90)};ui.detail:set{text=''}
+  ui.title:set{text=pages[p]..' '..p..'/7'};ui.status:set{text=status:sub(1,90)};ui.detail:set{text=''}
   for i=1,5 do display(i) end
   if p==1 then
     display(1,'Load server script',loadScript);display(2,'Execute loaded script',execute);display(3,'Stop / cleanup',stop);display(4,'Apply upload ACK',applyAck)
@@ -161,9 +172,16 @@ render=function()
     display(2,'Shared path probe',function() local ok,e=J.write(cfg.shared_dir..'bd-lua-probe.txt','BandDebug Face\n');log(ok and 'INFO' or 'ERROR','shared.probe',{ok=ok==true,error=e,path=cfg.shared_dir});status=ok and 'Writable; reload face if local' or 'Shared write failed' end)
     display(3,'File roundtrip',function() start('file');local path=dir..'bd-lua-test.txt';local ok,e=J.write(path,'test');local s=J.read(path,64);log(ok and s=='test' and 'INFO' or 'ERROR','file.roundtrip',{write=ok==true,read=s,error=e}) end)
     display(4,'Stop all',stop);ui.detail:set{text=shared and 'Shared logs enabled' or 'Local logs only; check config.lua'}
-  else
+  elseif p==6 then
     display(1,'Older log',function() logIndex=math.min(logIndex+1,math.max(0,#journal.lines-1)) end);display(2,'Newer log',function() logIndex=math.max(0,logIndex-1) end);display(3,'Apply upload ACK',applyAck)
     logIndex=math.min(logIndex,math.max(0,#journal.lines-1));local line=journal.lines[#journal.lines-logIndex] or 'No logs';ui.detail:set{text=(#journal.lines-logIndex)..'/'..#journal.lines..' dropped '..journal.dropped..'\n'..line:sub(1,185)}
+  else
+    display(1,'Inspect Lua sensor modules',probeSensorModules)
+    display(2,'Candidate key: '..sensorKeys[sensorKeyIndex],function() sensorKeyIndex=sensorKeyIndex%#sensorKeys+1 end)
+    display(3,'Subscribe candidate (5)',function() start('sensor.dataman.probe');subscribe(sensorKeys[sensorKeyIndex],5);arm('sensor.cleanup',60,stop) end)
+    display(4,'Stop / unsubscribe',stop)
+    display(5,'Log lifecycle state',function() log('INFO','sensor.lifecycle.snapshot',{screen=screen,page_visible=pageVisible,active_subscriptions=(function()local n=0;for _,v in pairs(subs)do if v.active then n=n+1 end end;return n end)()}) end)
+    ui.detail:set{text='Exploratory only. No Lua accelerometer API verified; candidate names are not claims of support.'}
   end
   if journal.error then ui.status:set{text=journal.error:sub(1,90)} end
 end
@@ -177,7 +195,7 @@ function pageOnPause() pageVisible=false;lifecycle('pause') end
 function pageOnResume() pageVisible=true;lifecycle('resume') end
 root=lvgl.Object(nil,{x=0,y=0,w=336,h=480,bg_color='#101418',bg_opa=255,border_width=0,pad_all=0});root:clear_flag(lvgl.FLAG.SCROLLABLE);root:add_flag(lvgl.FLAG.EVENT_BUBBLE)
 ui={title=label(10,12,316,34,'BandDebug',25,'#61DFCA'),status=label(10,45,316,24,'',15),detail=label(12,380,312,96,'',15)}
-nav(16,'Prev',function() p=(p+4)%6+1 end);nav(242,'Next',function() p=p%6+1 end)
+nav(16,'Prev',function() p=(p+5)%7+1 end);nav(242,'Next',function() p=p%7+1 end)
 buttons={};for i=1,5 do buttons[i]=button(i,120+(i-1)*50) end
 if lvgl.EVENT.DELETE then root:onevent(lvgl.EVENT.DELETE,function() if alive then log('INFO','lifecycle.destroy',{});alive=false;stop() end end) end
 applyAck();log('INFO','lifecycle.load',{version=cfg.version,shared=shared,path=dir});render()

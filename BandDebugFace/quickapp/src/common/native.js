@@ -22,6 +22,7 @@ export const api = {
   battery: load('battery', () => require('@system.battery')),
   vibrator: load('vibrator', () => require('@system.vibrator')),
   sensor: load('sensor', () => require('@system.sensor')),
+  bluetoothBLE: load('bluetoothBLE', () => require('@system.bluetooth.ble')),
   brightness: load('brightness', () => require('@system.brightness')),
   alarm: load('alarm', () => require('@system.alarm')),
   schedule: load('schedule', () => require('@system.schedule')),

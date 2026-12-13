@@ -71,6 +71,22 @@
       <text class="small">自动任务日志</text>
       <text class="small auto-log">{{autoLogText}}</text>
     </div>
+    <div class="panel sensor-panel" if="{{page === 8}}">
+      <text class="small">{{sensorStatus}} · {{sensorApiState}}</text>
+      <text class="small">方向摇杆：{{sensorArrow}}</text>
+      <text class="small">XYZ（单位待实测）：{{sensorXYZ}}</text>
+      <text class="small">Pitch {{sensorPitch}}° · Roll {{sensorRoll}}°</text>
+      <text class="small">传感轴候选 Pitch/Roll {{sensorAxes}}（需实测）</text>
+      <text class="small">{{sensorGesture}} · throttle {{sensorThrottle}}% · steering {{sensorSteering}}%</text>
+      <text class="small">{{sensorHz}}Hz · Δ{{sensorInterval}}ms · max {{sensorMaxInterval}}ms · N={{sensorSamples}}</text>
+      <text class="small">{{sensorError}}</text>
+      <text class="small">实时曲线 {{sensorCurve}}</text>
+      <div class="row"><text class="nav" onclick="toggleSensor">{{sensorRunning ? '停止' : '开始采集'}}</text><text class="nav" onclick="calibrateSensor">校准姿态</text></div>
+      <div class="row"><text class="nav" onclick="cycleSensorRate">频率 {{sensorRate}}</text><text class="nav" onclick="toggleWrist">{{sensorLeftWrist ? '左手' : '右手'}}</text></div>
+      <text class="button" onclick="cycleSensorAxes">切换轴映射 {{sensorAxes}}</text>
+      <text class="button" onclick="resetSensorCalibration">重置校准</text>
+      <text class="small">{{sensorInventoryText}}</text>
+    </div>
   </div>
 </template>
 <style>
@@ -87,6 +103,7 @@
 .danger { background-color: #563030; }
 .small { width: 302px; font-size: 17px; color: #c4d0d6; margin-top: 5px; }
 .auto-log { font-size: 14px; height: 148px; }
+.sensor-panel { height: 326px; overflow: scroll; }
 </style>
 <script>
 import { journal } from '../../common/logger.js'
@@ -100,18 +117,20 @@ import { validateScript, safe } from '../../common/core.js'
 import { config } from '../../common/config.js'
 import { cases, runProbes, isSleep } from '../../common/fetch-tests.js'
 import { initializeJournal } from '../../common/logger.js'
+import { startSensorTest, stopSensorTest, calibrateSensor as calibrate, configureSensor, resetSensorCalibration as resetCalibration, getSensorState } from '../../common/sensor-test.js'
 import { setAutomationForeground, uploadPendingLogs, startAutomation, startBackgroundAutomation, stopAutomation, isAutomationActive, getAutomationStatus } from '../../common/automation.js'
 const working=Object.create(null)
 let downloaded=null, ticker=null, visible=false
+let sensorUiLast=0,sensorUiTimer=null,sensorTrail=[],sensorAxes=[['x','y'],['x','z'],['y','x'],['y','z'],['z','x'],['z','y']],sensorAxesIndex=0
 function automationPhase(){const status=getAutomationStatus();const names={connecting:'连接中',connected:'已连接',checking:'查询任务中',waiting:'等待任务',downloading:'下载中',executing:'执行中',queued:'排队等待',uploading:'上传日志中',completed:'已完成',error:'异常','upload-error':'日志上传失败','pairing-required':'需要配对','storage-error':'本地存储异常','journal-error':'日志初始化失败'};return (names[status.state]||'等待启动')+(status.detail?' · '+status.detail:'')}
-const titles=['远程代码','内置测试','震动/息屏','日志','通信','Fetch 测试','设备配对','自动任务']
+const titles=['远程代码','内置测试','震动/息屏','日志','通信','Fetch 测试','设备配对','自动任务','传感器/姿态']
 export default {
-  private: {versionLabel:'v'+config.versionName+' · '+config.buildFlavor,detailPage:0,detailPages:1,page:0,pageTitle:'远程代码',status:'就绪',statusText:'',statusPage:0,testStatus:'尚未运行',networkStatus:'Native Fetch',authStatus:'可配对或校验已有凭据',uploadStatus:'尚未上传',syncStatus:'尚未同步',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',bridgeState:'',modeName:'Native Fetch',probeIndex:0,probeName:'模块',probeResult:'',digits:'',row1:['1','2','3','4','5'],row2:['6','7','8','9','0'],autoStatus:'尚未开始',autoTaskState:'等待启动',autoLogText:'点击开始后自动轮询并显示日志'},
+  private: {versionLabel:'v'+config.versionName+' · '+config.buildFlavor,detailPage:0,detailPages:1,page:0,pageTitle:'远程代码',status:'就绪',statusText:'',statusPage:0,testStatus:'尚未运行',networkStatus:'Native Fetch',authStatus:'可配对或校验已有凭据',uploadStatus:'尚未上传',syncStatus:'尚未同步',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',bridgeState:'',modeName:'Native Fetch',probeIndex:0,probeName:'模块',probeResult:'',digits:'',row1:['1','2','3','4','5'],row2:['6','7','8','9','0'],autoStatus:'尚未开始',autoTaskState:'等待启动',autoLogText:'点击开始后自动轮询并显示日志',sensorStatus:'未开始',sensorApiState:'查询中',sensorXYZ:'— / — / —',sensorPitch:'0.0',sensorRoll:'0.0',sensorGesture:'停止',sensorArrow:'●',sensorCurve:'····················',sensorThrottle:0,sensorSteering:0,sensorHz:'0.0',sensorInterval:'—',sensorMaxInterval:'—',sensorSamples:0,sensorError:'',sensorRate:'game',sensorRunning:false,sensorLeftWrist:false,sensorInventoryText:'',sensorAxes:'x/y'},
   onInit(){journal.add('INFO','app.version',{version:config.versionName,version_code:config.versionCode,build_flavor:config.buildFlavor});initializeJournal().catch(e=>{this.logCount='日志恢复 · '+reason(e)});this.refresh()},
   prepareJournal(){return initializeJournal()},
   onShow(){visible=true;setAutomationForeground(true);lifecycle('show');this.refresh();this.autoTaskState=automationPhase();if(ticker)clearInterval(ticker);ticker=setInterval(()=>{finishIfIdle();if(visible){this.refresh();this.autoTaskState=automationPhase()}},1000)},
   onHide(){visible=false;setAutomationForeground(false);if(ticker)clearInterval(ticker);ticker=null;lifecycle('hide')},
-  onDestroy(){journal.pause=true;disconnect();this.digits='';visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('destroy');stop()},
+  onDestroy(){stopSensorTest('app-destroy');journal.pause=true;disconnect();this.digits='';visible=false;if(ticker)clearInterval(ticker);ticker=null;lifecycle('destroy');stop()},
   prevPage(){this.page=(this.page+titles.length-1)%titles.length;this.refresh()},nextPage(){this.page=(this.page+1)%titles.length;this.refresh()},
   prevTest(){this.testIndex=(this.testIndex+tests.length-1)%tests.length;this.refresh()},nextTest(){this.testIndex=(this.testIndex+1)%tests.length;this.refresh()},
   nextStatus(){this.statusPage=(this.statusPage+1)%Math.max(1,Math.ceil(this.statusText.length/24));this.refresh()},
@@ -147,6 +166,13 @@ export default {
   })},
   async startAutoTasks(){if(isAutomationActive())return;await this.prepareJournal();journal.add('INFO','automation.user.start',{mode:'foreground',at:Date.now()});this.autoStatus='前台轮询初始化中';startAutomation(this.$app.$def.appBackground);this.refresh()},
   async startBackgroundAutoTasks(){if(isAutomationActive())return;await this.prepareJournal();journal.add('INFO','automation.user.start',{mode:'background',at:Date.now()});this.autoStatus='息屏后台轮询初始化中';startBackgroundAutomation(this.$app.$def.appBackground);this.refresh()},
+  updateSensor(){const wait=100-(Date.now()-sensorUiLast);if(wait>0){if(!sensorUiTimer)sensorUiTimer=setTimeout(()=>{sensorUiTimer=null;sensorUiLast=Date.now();this.updateSensor()},wait);return}sensorUiLast=Date.now();const s=getSensorState(),g=s.gesture;this.sensorRunning=s.running;this.sensorRate=s.rate;this.sensorStatus=s.subscriptionState==='receiving'?'已收到传感器回调':s.subscriptionState==='waiting-callback'?'已调用订阅，等待首个回调':s.subscriptionState==='error'?'订阅失败':s.running?'采集中':'已停止';this.sensorXYZ=[g.x,g.y,g.z].map(v=>Number(v).toFixed(2)).join(' / ');this.sensorPitch=Number(g.pitch).toFixed(1);this.sensorRoll=Number(g.roll).toFixed(1);this.sensorGesture=g.direction;this.sensorArrow=({'forward':'↑','backward':'↓','left':'←','right':'→','forward_left':'↖','forward_right':'↗','backward_left':'↙','backward_right':'↘',stop:'●'})[g.direction]||'●';sensorTrail.push(Math.max(0,Math.min(8,Math.round(Math.abs(g.pitch)/6))));if(sensorTrail.length>20)sensorTrail.shift();this.sensorCurve=sensorTrail.map(v=>'▁▂▃▄▅▆▇█'[v]).join('');this.sensorThrottle=g.throttle;this.sensorSteering=g.steering;this.sensorHz=Number(g.frequency).toFixed(1);this.sensorInterval=g.callbackMs||'—';this.sensorMaxInterval=g.maxCallbackMs||'—';this.sensorSamples=g.samples;this.sensorError=s.subscriptionError?(s.subscriptionError.message+' ('+s.subscriptionError.code+')'):g.error||'';this.sensorAxes=sensorAxes[sensorAxesIndex].join('/');this.sensorInventoryText=s.inventory.map(x=>x.name+': '+(x.available?'API存在':'未提供/未验证')).join(' · ');this.sensorApiState=s.inventory[0].available?'accelerometer API available':'accelerometer API missing'},
+  toggleSensor(){if(this.sensorRunning){stopSensorTest();this.updateSensor();return}try{configureSensor({interval:this.sensorRate,leftWrist:this.sensorLeftWrist});startSensorTest(()=>this.updateSensor(),{interval:this.sensorRate,leftWrist:this.sensorLeftWrist});this.updateSensor()}catch(e){this.sensorStatus='订阅失败';this.sensorError=String(e);journal.add('ERROR','sensor.ui.start',{error:String(e)});this.updateSensor()}},
+  calibrateSensor(){calibrate().then(()=>{this.sensorStatus='校准完成';this.updateSensor()}).catch(e=>{this.sensorError=String(e);this.updateSensor()})},
+  resetSensorCalibration(){resetCalibration();this.sensorStatus='校准已重置';this.updateSensor()},
+  cycleSensorRate(){const rates=['game','ui','normal'];this.sensorRate=rates[(rates.indexOf(this.sensorRate)+1)%rates.length];configureSensor({interval:this.sensorRate});if(this.sensorRunning){stopSensorTest('change-rate');this.toggleSensor()}this.updateSensor()},
+  toggleWrist(){this.sensorLeftWrist=!this.sensorLeftWrist;configureSensor({leftWrist:this.sensorLeftWrist});this.updateSensor()},
+  cycleSensorAxes(){sensorAxesIndex=(sensorAxesIndex+1)%sensorAxes.length;configureSensor({pitchAxis:sensorAxes[sensorAxesIndex][0],rollAxis:sensorAxes[sensorAxesIndex][1]});this.sensorAxes=sensorAxes[sensorAxesIndex].join('/')},
   stopAutoTasks(){if(!isAutomationActive())return;journal.add('INFO','automation.user.stop',{at:Date.now()});stopAutomation();this.refresh()},
   backgroundTest(){this.localTest('后台接口检测',()=>runTest('background'))},safeTests(){this.localTest('批量测试',()=>runSafe())},selectedTest(){if(tests[this.testIndex].id==='sleep'){this.sleepTest();return}this.localTest('测试中',()=>runTest(tests[this.testIndex].id))},
   shortMotor(){this.localTest('短震动',()=>runTest('short'))},longMotor(){this.localTest('长震动',()=>runTest('long'))},sleepTest(){return this.localTest('息屏测试',()=>{journal.pause=true;disconnect();return runTest('sleep')})},checkConnection(){this.localTest('检测蓝牙',()=>runTest('ble'))},

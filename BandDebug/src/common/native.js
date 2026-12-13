@@ -65,6 +65,8 @@ export const api = {
     () => require('@system.sensor')
   ),
 
+  bluetoothBLE: load('bluetoothBLE', () => require('@system.bluetooth.ble')),
+
   brightness: load(
     'brightness',
     () => require('@system.brightness')
