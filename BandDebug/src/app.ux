@@ -1,11 +1,12 @@
 <script>
 import { stopAutomation } from './common/automation.js'
+import { stopSensorSession } from './common/sensor-manager.js'
 import appBackground from './common/app-background.js'
 
 export default {
   appBackground,
   onShow() { appBackground.onLifecycle('show') },
-  onHide() { appBackground.onLifecycle('hide') },
-  onDestroy() { stopAutomation() }
+  onHide() { stopSensorSession(); appBackground.onLifecycle('hide') },
+  onDestroy() { stopSensorSession(); stopAutomation() }
 }
 </script>

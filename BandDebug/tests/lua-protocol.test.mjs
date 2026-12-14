@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {encodeLuaScript,parseLuaLog,encodeLuaAck} from '../src/common/lua-protocol.js';
+test('Lua script wire format and validation',()=>{assert.equal(encodeLuaScript({script_id:'a-1',code:'return 42'}),'BDSCRIPT1 a-1\nreturn 42\nEND BDSCRIPT1\n');assert.throws(()=>encodeLuaScript({script_id:'a\n',code:'x'}));assert.throws(()=>encodeLuaScript({script_id:'a',code:'中'.repeat(8001)}))});
+test('Lua journal commit marker and ACK',()=>{const r={run_id:'r-1',seq:1,source:'lua',data:{nested:'{x'}};const text='BDLOG1 5 1\n'+JSON.stringify(r)+'\nEND BDLOG1\n';assert.deepEqual(parseLuaLog(text),{generation:5,records:[r]});assert.equal(parseLuaLog(text.slice(0,-2)),null);assert.equal(parseLuaLog(text.replace('5 1','5 2')),null);assert.equal(encodeLuaAck([r]),'BDACK1 1 r-1 1\n');assert.equal(encodeLuaAck([]),null)});
+import {readFileSync} from 'node:fs';
+test('actual Lua 5.4 generated journal parses in JS',()=>{const p=parseLuaLog(readFileSync(new URL('./lua-fixture.txt',import.meta.url),'utf8'));assert.ok(p);assert.ok(p.records.some(r=>r.message==='remote.marker'));assert.ok(p.records.some(r=>r.message==='timer.callback'&&r.data.screen===false));assert.ok(encodeLuaAck(p.records).startsWith('BDACK1 '))});

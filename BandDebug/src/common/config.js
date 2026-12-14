@@ -1,7 +1,7 @@
 export const config = {
-  versionName: '0.7.0',
-  versionCode: 17,
-  buildFlavor: '基础版',
+  versionName: '0.7.4',
+  versionCode: 21,
+  buildFlavor: '统一版',
   baseUrl: 'http://xiaomi-watch.t.daozzg.com',
   // 配置真实鉴权。不要提交生产密钥；优先沿用现有插件鉴权。
   headers: {},

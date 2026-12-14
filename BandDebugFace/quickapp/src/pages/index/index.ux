@@ -81,7 +81,26 @@
     </div>
     <div class="panel sensor-panel" if="{{page === 9}}">
       <text class="small">{{sensorStatus}} · {{sensorApiState}}</text>
-      <text class="small">方向摇杆：{{sensorArrow}}</text>
+      <div class="direction-card">
+        <text class="direction-title">实时姿态图</text>
+        <div class="direction-row">
+          <text class="direction-cell {{sensorDirection === 'forward_left' ? 'active' : ''}}">↖</text>
+          <text class="direction-cell {{sensorDirection === 'forward' ? 'active' : ''}}">↑</text>
+          <text class="direction-cell {{sensorDirection === 'forward_right' ? 'active' : ''}}">↗</text>
+        </div>
+        <div class="direction-row">
+          <text class="direction-cell {{sensorDirection === 'left' ? 'active' : ''}}">←</text>
+          <text class="direction-cell center {{sensorDirection === 'stop' ? 'active' : ''}}">●</text>
+          <text class="direction-cell {{sensorDirection === 'right' ? 'active' : ''}}">→</text>
+        </div>
+        <div class="direction-row">
+          <text class="direction-cell {{sensorDirection === 'backward_left' ? 'active' : ''}}">↙</text>
+          <text class="direction-cell {{sensorDirection === 'backward' ? 'active' : ''}}">↓</text>
+          <text class="direction-cell {{sensorDirection === 'backward_right' ? 'active' : ''}}">↘</text>
+        </div>
+      </div>
+      <text class="small">姿态估算：加速度计（非陀螺仪）</text>
+      <text class="small">{{sensorGyroText}}</text>
       <text class="small">XYZ: {{sensorXYZ}}</text>
       <text class="small">Pitch {{sensorPitch}}° · Roll {{sensorRoll}}°</text>
       <text class="small">{{sensorGesture}} · T{{sensorThrottle}}% / S{{sensorSteering}}%</text>
@@ -111,6 +130,12 @@
 .small { width: 302px; font-size: 17px; color: #c4d0d6; margin-top: 5px; }
 .auto-log { font-size: 14px; height: 148px; }
 .sensor-panel { height: 326px; overflow: scroll; }
+.direction-card { width: 230px; height: 186px; margin-top: 8px; padding: 6px; border-radius: 16px; background-color: #17212b; flex-direction: column; align-items: center; justify-content: space-around; }
+.direction-title { color: #93a6b8; font-size: 16px; height: 22px; }
+.direction-row { width: 204px; height: 46px; flex-direction: row; justify-content: space-around; align-items: center; }
+.direction-cell { width: 58px; height: 42px; text-align: center; color: #8798a9; font-size: 29px; background-color: #202d3b; border-radius: 10px; }
+.direction-cell.active { color: #061b18; background-color: #61dfca; font-size: 34px; }
+.direction-cell.center { font-size: 24px; }
 </style>
 <script>
 import { journal } from '../../common/logger.js'
@@ -133,7 +158,7 @@ let sensorUiLast=0,sensorUiTimer=null,sensorTrail=[],sensorAxes=[['x','y'],['x',
 function automationPhase(){const status=getAutomationStatus();const names={connecting:'连接中',connected:'已连接',checking:'查询任务中',waiting:'等待任务',downloading:'下载中',executing:'执行中',queued:'排队等待',uploading:'上传日志中',completed:'已完成',error:'异常','upload-error':'日志上传失败','pairing-required':'需要配对','storage-error':'本地存储异常','journal-error':'日志初始化失败'};return (names[status.state]||'等待启动')+(status.detail?' · '+status.detail:'')}
 const titles=['远程代码','内置测试','震动/息屏','日志','通信','Lua 表盘','Fetch 测试','设备配对','自动任务','传感器/姿态']
 export default {
-  private: {versionLabel:'v'+config.versionName+' · '+config.buildFlavor,detailPage:0,detailPages:1,page:0,pageTitle:'远程代码',status:'就绪',statusText:'',statusPage:0,testStatus:'尚未运行',networkStatus:'Native Fetch',authStatus:'可配对或校验已有凭据',uploadStatus:'尚未上传',syncStatus:'尚未同步',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',bridgeState:'',modeName:'Native Fetch',probeIndex:0,probeName:'模块',probeResult:'',digits:'',row1:['1','2','3','4','5'],row2:['6','7','8','9','0'],luaInfo:'',autoStatus:'尚未开始',autoTaskState:'等待启动',autoLogText:'点击开始后自动轮询并显示日志',sensorStatus:'未开始',sensorApiState:'检查中',sensorXYZ:'— / — / —',sensorPitch:'0.0',sensorRoll:'0.0',sensorGesture:'停止',sensorArrow:'●',sensorCurve:'····················',sensorThrottle:0,sensorSteering:0,sensorHz:'0.0',sensorInterval:'—',sensorMaxInterval:'—',sensorSamples:0,sensorError:'',sensorRate:'game',sensorRunning:false,sensorLeftWrist:false,sensorAxes:'x/y',sensorInventoryText:''},
+  private: {versionLabel:'v'+config.versionName+' · '+config.buildFlavor,detailPage:0,detailPages:1,page:0,pageTitle:'远程代码',status:'就绪',statusText:'',statusPage:0,testStatus:'尚未运行',networkStatus:'Native Fetch',authStatus:'可配对或校验已有凭据',uploadStatus:'尚未上传',syncStatus:'尚未同步',scriptLabel:'未下载',scriptPreview:'',testIndex:0,testLabel:'',logIndex:0,logCount:'',logText:'',transportText:'',bridgeState:'',modeName:'Native Fetch',probeIndex:0,probeName:'模块',probeResult:'',digits:'',row1:['1','2','3','4','5'],row2:['6','7','8','9','0'],luaInfo:'',autoStatus:'尚未开始',autoTaskState:'等待启动',autoLogText:'点击开始后自动轮询并显示日志',sensorStatus:'未开始',sensorApiState:'检查中',sensorXYZ:'— / — / —',sensorPitch:'0.0',sensorRoll:'0.0',sensorGesture:'停止',sensorDirection:'stop',sensorArrow:'●',sensorGyroText:'陀螺仪数据未接入',sensorCurve:'····················',sensorThrottle:0,sensorSteering:0,sensorHz:'0.0',sensorInterval:'—',sensorMaxInterval:'—',sensorSamples:0,sensorError:'',sensorRate:'game',sensorRunning:false,sensorLeftWrist:false,sensorAxes:'x/y',sensorInventoryText:''},
   onInit(){journal.add('INFO','app.version',{version:config.versionName,version_code:config.versionCode,build_flavor:config.buildFlavor});initializeJournal().catch(e=>{this.logCount='日志恢复 · '+reason(e)});this.refresh()},
   prepareJournal(){return initializeJournal()},
   onShow(){visible=true;setAutomationForeground(true);lifecycle('show');this.refresh();this.autoTaskState=automationPhase();if(ticker)clearInterval(ticker);ticker=setInterval(()=>{finishIfIdle();if(visible){this.refresh();this.autoTaskState=automationPhase()}},1000)},
@@ -178,7 +203,7 @@ export default {
   })},
   async startAutoTasks(){if(isAutomationActive())return;await this.prepareJournal();journal.add('INFO','automation.user.start',{mode:'foreground',at:Date.now()});this.autoStatus='前台轮询初始化中';startAutomation(this.$app.$def.appBackground);this.refresh()},
   async startBackgroundAutoTasks(){if(isAutomationActive())return;await this.prepareJournal();journal.add('INFO','automation.user.start',{mode:'background',at:Date.now()});this.autoStatus='息屏后台轮询初始化中';startBackgroundAutomation(this.$app.$def.appBackground);this.refresh()},
-  updateSensor(){const wait=100-(Date.now()-sensorUiLast);if(wait>0){if(!sensorUiTimer)sensorUiTimer=setTimeout(()=>{sensorUiTimer=null;sensorUiLast=Date.now();this.updateSensor()},wait);return}sensorUiLast=Date.now();const s=getSensorState(),g=s.gesture;this.sensorRunning=s.running;this.sensorRate=s.rate;this.sensorStatus=s.subscriptionState==='receiving'?'已收到传感器回调':s.subscriptionState==='waiting-callback'?'已调用订阅，等待首个回调':s.subscriptionState==='error'?'订阅失败':s.running?'采集中':'已停止';this.sensorXYZ=[g.x,g.y,g.z].map(v=>Number(v).toFixed(2)).join(' / ');this.sensorPitch=Number(g.pitch).toFixed(1);this.sensorRoll=Number(g.roll).toFixed(1);this.sensorGesture=g.direction;this.sensorArrow=({'forward':'↑','backward':'↓','left':'←','right':'→','forward_left':'↖','forward_right':'↗','backward_left':'↙','backward_right':'↘',stop:'●'})[g.direction]||'●';sensorTrail.push(Math.max(0,Math.min(8,Math.round(Math.abs(g.pitch)/6))));if(sensorTrail.length>20)sensorTrail.shift();this.sensorCurve=sensorTrail.map(v=>'▁▂▃▄▅▆▇█'[v]).join('');this.sensorThrottle=g.throttle;this.sensorSteering=g.steering;this.sensorHz=Number(g.frequency).toFixed(1);this.sensorInterval=g.callbackMs||'—';this.sensorMaxInterval=g.maxCallbackMs||'—';this.sensorSamples=g.samples;this.sensorError=s.subscriptionError?(s.subscriptionError.message+' ('+s.subscriptionError.code+')'):g.error||'';this.sensorAxes=sensorAxes[sensorAxesIndex].join('/');this.sensorInventoryText=s.inventory.filter(x=>x.name==='Accelerometer'||x.name==='Compass'||x.name==='BLE GATT client').map(x=>x.name+': '+(x.available?'接口已列出':'不支持/未验证')).join(' · ');this.sensorApiState=s.inventory[0].available?'accelerometer API available':'accelerometer API missing'},
+  updateSensor(){const wait=100-(Date.now()-sensorUiLast);if(wait>0){if(!sensorUiTimer)sensorUiTimer=setTimeout(()=>{sensorUiTimer=null;sensorUiLast=Date.now();this.updateSensor()},wait);return}sensorUiLast=Date.now();const s=getSensorState(),g=s.gesture;this.sensorRunning=s.running;this.sensorRate=s.rate;this.sensorStatus=s.subscriptionState==='receiving'?'已收到传感器回调':s.subscriptionState==='waiting-callback'?'已调用订阅，等待首个回调':s.subscriptionState==='error'?'订阅失败':s.running?'采集中':'已停止';this.sensorXYZ=[g.x,g.y,g.z].map(v=>Number(v).toFixed(2)).join(' / ');this.sensorPitch=Number(g.pitch).toFixed(1);this.sensorRoll=Number(g.roll).toFixed(1);this.sensorGesture=g.direction;this.sensorDirection=g.direction;this.sensorArrow=({'forward':'↑','backward':'↓','left':'←','right':'→','forward_left':'↖','forward_right':'↗','backward_left':'↙','backward_right':'↘',stop:'●'})[g.direction]||'●';sensorTrail.push(Math.max(0,Math.min(8,Math.round(Math.abs(g.pitch)/6))));if(sensorTrail.length>20)sensorTrail.shift();this.sensorCurve=sensorTrail.map(v=>'▁▂▃▄▅▆▇█'[v]).join('');this.sensorThrottle=g.throttle;this.sensorSteering=g.steering;this.sensorHz=Number(g.frequency).toFixed(1);this.sensorInterval=g.callbackMs||'—';this.sensorMaxInterval=g.maxCallbackMs||'—';this.sensorSamples=g.samples;this.sensorError=s.subscriptionError?(s.subscriptionError.message+' ('+s.subscriptionError.code+')'):g.error||'';this.sensorAxes=sensorAxes[sensorAxesIndex].join('/');this.sensorInventoryText=s.inventory.filter(x=>x.name==='Accelerometer'||x.name==='Compass'||x.name==='BLE GATT client').map(x=>x.name+': '+(x.available?'接口已列出':'不支持/未验证')).join(' · ');const gyro=s.inventory.find(x=>x.name==='Gyroscope');this.sensorGyroText=gyro&&gyro.available?'陀螺仪接口存在，尚未订阅验证':'陀螺仪接口未提供/未验证';this.sensorApiState=s.inventory[0].available?'加速度计接口可用':'加速度计接口不可用'},
   toggleSensor(){if(this.sensorRunning){stopSensorTest();this.updateSensor();return}try{configureSensor({interval:this.sensorRate,leftWrist:this.sensorLeftWrist,pitchAxis:sensorAxes[sensorAxesIndex][0],rollAxis:sensorAxes[sensorAxesIndex][1]});startSensorTest(()=>this.updateSensor(),{interval:this.sensorRate,leftWrist:this.sensorLeftWrist});this.updateSensor()}catch(e){this.sensorError=String(e);this.updateSensor()}},
   calibrateSensor(){calibrate().then(()=>this.updateSensor()).catch(e=>{this.sensorError=String(e);this.updateSensor()})},
   cycleSensorRate(){const rates=['game','ui','normal'];this.sensorRate=rates[(rates.indexOf(this.sensorRate)+1)%rates.length];configureSensor({interval:this.sensorRate});if(this.sensorRunning){stopSensorTest('change-rate');this.toggleSensor()}},

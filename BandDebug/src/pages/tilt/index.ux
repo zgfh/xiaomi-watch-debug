@@ -1,0 +1,33 @@
+<template>
+  <div class="page">
+    <div class="header"><text class="back" onclick="goBack">返回</text><text class="title">倾斜角度测试</text><text class="status">{{statusText}}</text></div>
+    <div class="gauge-card"><text class="gauge-title">前后倾角 Pitch</text><div class="dial"><div class="dial-line"></div><div class="needle" style="{{pitchNeedle}}"></div><div class="hub"></div></div><text class="angle">{{pitchText}}°</text></div>
+    <div class="gauge-card"><text class="gauge-title">左右倾角 Roll</text><div class="dial"><div class="dial-line"></div><div class="needle" style="{{rollNeedle}}"></div><div class="hub"></div></div><text class="angle">{{rollText}}°</text></div>
+    <text class="note">角度由重力方向估算，无需校准</text>
+    <text class="note">{{zeroText}}</text>
+    <div class="buttons"><text class="button" onclick="toggleZero">{{zeroed ? '恢复绝对角度' : '设置零点'}}</text></div>
+    <div class="buttons"><text class="button" onclick="toggleTest">{{running ? '停止' : '开始采集'}}</text></div>
+  </div>
+</template>
+<script>
+import router from '@system.router'
+import { startSensorSession, stopSensorSession, startSensorUiTimer, stopSensorUiTimer } from '../../common/sensor-manager.js'
+const DEG=180/Math.PI
+let pageVisible=false,raw=null,filtered=null,startedAt=0,lastAt=0,zeroPitch=0,zeroRoll=0,hasAngle=false
+function angle(x,y,z){return {pitch:Math.atan2(-x,Math.sqrt(y*y+z*z))*DEG,roll:Math.atan2(y,z)*DEG}}
+function needle(degrees){return {transform:JSON.stringify({rotate:degrees+'deg'})}}
+export default {
+  private:{running:false,statusText:'待启动',pitchText:'—',rollText:'—',pitchNeedle:needle(0),rollNeedle:needle(0),zeroed:false,zeroText:'绝对角度'},
+  onShow(){pageVisible=true},onHide(){pageVisible=false;this.stopTest()},onDestroy(){pageVisible=false;this.stopTest()},
+  startTest(){if(!pageVisible||this.running)return;raw=null;filtered=null;lastAt=0;startedAt=Date.now();hasAngle=false;this.pitchText='—';this.rollText='—';try{const r=startSensorSession('accelerometer','game',data=>{if(data&&[data.x,data.y,data.z].every(v=>typeof v==='number'&&isFinite(v)))raw={x:data.x,y:data.y,z:data.z,at:Date.now()}},e=>{this.running=false;this.statusText='订阅异常';this.zeroText=e.message});if(!r.supported){this.statusText='加速度计接口不可用';return}this.running=true;this.statusText='采集中';startSensorUiTimer(()=>this.refresh(),100)}catch(e){this.running=false;this.statusText='订阅失败';this.zeroText=String(e)}},
+  stopTest(){stopSensorUiTimer();const ok=stopSensorSession();this.running=false;this.statusText=ok?'已停止':'释放失败'},
+  toggleTest(){if(this.running)this.stopTest();else this.startTest()},
+  toggleZero(){if(!hasAngle||!filtered)return;if(this.zeroed){zeroPitch=0;zeroRoll=0;this.zeroed=false;this.zeroText='已恢复绝对角度'}else{const a=angle(filtered.x,filtered.y,filtered.z);zeroPitch=a.pitch;zeroRoll=a.roll;this.zeroed=true;this.zeroText='当前姿态设为零点'}},
+  refresh(){const now=Date.now();if(!raw){if(this.running&&now-(lastAt||startedAt)>2000){this.statusText='数据超时'}return}const sample=raw;raw=null;lastAt=sample.at;if(!filtered)filtered={x:sample.x,y:sample.y,z:sample.z};else{const alpha=0.2;filtered={x:filtered.x*(1-alpha)+sample.x*alpha,y:filtered.y*(1-alpha)+sample.y*alpha,z:filtered.z*(1-alpha)+sample.z*alpha}}const a=angle(filtered.x,filtered.y,filtered.z),p=a.pitch-zeroPitch,r=a.roll-zeroRoll;this.pitchText=p.toFixed(1);this.rollText=r.toFixed(1);this.pitchNeedle=needle(p);this.rollNeedle=needle(r);hasAngle=true;this.statusText='采集中'},
+  goBack(){this.stopTest();router.back()}
+}
+</script>
+<style>
+.page { width:336px;height:480px;padding-left:12px;padding-right:12px;background-color:#0B1119;flex-direction:column;align-items:center; }.header { width:312px;height:40px;flex-direction:row;align-items:center;justify-content:space-between; }.back { color:#94A3B8;font-size:18px; }.title { color:#F1F5F9;font-size:22px;font-weight:bold; }.status { color:#4ADE80;font-size:15px; }
+.gauge-card { width:300px;height:145px;margin-top:5px;background-color:#14202B;border-radius:14px;flex-direction:column;align-items:center; }.gauge-title { height:26px;color:#CBD5E1;font-size:17px;margin-top:5px; }.dial { position:relative;width:82px;height:82px;border-width:2px;border-color:#526678;border-radius:41px;background-color:#0B1119; }.dial-line { position:absolute;left:39px;top:5px;width:2px;height:70px;background-color:#34495A; }.needle { position:absolute;left:39px;top:9px;width:4px;height:34px;border-radius:2px;background-color:#5EEAD4;transform-origin:50% 91%; }.hub { position:absolute;left:34px;top:34px;width:12px;height:12px;background-color:#F1F5F9;border-radius:6px; }.angle { height:31px;color:#F8FAFC;font-size:27px;font-weight:bold; }.note { height:23px;color:#94A3B8;font-size:15px;text-align:center; }.buttons { width:312px;height:38px;flex-direction:row;justify-content:center;align-items:center; }.button { width:230px;height:34px;border-radius:8px;background-color:#233B42;color:#5EEAD4;text-align:center;font-size:19px; }
+</style>

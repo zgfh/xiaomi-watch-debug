@@ -1,0 +1,88 @@
+<template>
+  <div class="page">
+    <div class="header"><text class="back" onclick="goBack">返回</text><text class="title">加速度测试</text><text class="status">{{statusText}}</text></div>
+    <div class="plot">
+      <div for="{{axisLines}}" class="line" style="{{$item.style}}"></div>
+      <div for="{{tickLines}}" class="tick" style="{{$item.style}}"></div>
+      <text for="{{tickLabels}}" class="tick-label" style="{{$item.style}}">{{$item.text}}</text>
+      <text for="{{axisLabels}}" class="axis-label" style="{{$item.style}}">{{$item.text}}</text>
+      <div for="{{guides}}" class="guide" style="{{$item.style}}"></div>
+      <div class="origin"></div>
+      <div if="{{hasSample}}" class="line vector" style="{{vectorStyle}}"></div>
+      <div if="{{hasSample}}" class="point" style="{{pointStyle}}"></div>
+      <text class="range-label">±{{axisRange}}</text>
+    </div>
+    <text class="range-button" onclick="cycleRange">坐标范围 ±{{axisRange}}（切换）</text>
+    <div class="axis-row"><text class="axis-name x">X</text><text class="axis-value x">{{xText}}</text><div class="bar-track"><div class="bar-zero"></div><div class="bar-fill x-fill" style="{{xBar}}"></div></div></div>
+    <div class="axis-row"><text class="axis-name y">Y</text><text class="axis-value y">{{yText}}</text><div class="bar-track"><div class="bar-zero"></div><div class="bar-fill y-fill" style="{{yBar}}"></div></div></div>
+    <div class="axis-row"><text class="axis-name z">Z</text><text class="axis-value z">{{zText}}</text><div class="bar-track"><div class="bar-zero"></div><div class="bar-fill z-fill" style="{{zBar}}"></div></div></div>
+    <text class="magnitude">合成加速度：{{magnitudeText}}</text>
+    <text class="metrics">采样 {{hzText}}Hz · N={{sampleCount}}</text>
+    <text class="message">{{message}}</text>
+    <div class="buttons"><text class="button" onclick="resetTest">重置</text><text class="button" onclick="toggleTest">{{running ? '停止' : '开始'}}</text></div>
+  </div>
+</template>
+<script>
+import router from '@system.router'
+import { startSensorSession, stopSensorSession, startSensorUiTimer, stopSensorUiTimer } from '../../common/sensor-manager.js'
+
+const CX=156,CY=112
+let latest=null,pageVisible=false,resetTimer=null,lastSampleAt=0,firstSampleAt=0,sampleCount=0,startedAt=0,pendingError=''
+const ranges=[10,20,40]
+function project(x,y,z,range){const SCALE=80/range;return {x:CX+(x-y)*Math.sqrt(3)/2*SCALE,y:CY+((x+y)/2-z)*SCALE}}
+function line(p1,p2,color,width,opacity){const dx=p2.x-p1.x,dy=p2.y-p1.y,len=Math.sqrt(dx*dx+dy*dy),angle=Math.atan2(dy,dx)*180/Math.PI;return {left:((p1.x+p2.x-len)/2)+'px',top:((p1.y+p2.y-width)/2)+'px',width:len+'px',height:width+'px',backgroundColor:color,opacity:opacity===undefined?1:opacity,transform:JSON.stringify({rotate:angle+'deg'})}}
+function makeChart(range){
+  const r=range,half=r/2
+  const axisLines=[
+    {style:line(project(-r,0,0,r),project(r,0,0,r),'#F87171',2)},
+    {style:line(project(0,-r,0,r),project(0,r,0,r),'#4ADE80',2)},
+    {style:line(project(0,0,-r,r),project(0,0,r,r),'#60A5FA',2)}
+  ]
+  const tickLines=[],tickLabels=[]
+  ;[-r,-half,0,half,r].forEach(v=>{
+    const px=project(v,0,0,r),py=project(0,v,0,r),pz=project(0,0,v,r)
+    tickLines.push({style:line(project(v,-0.45,0,r),project(v,0.45,0,r),'#F87171',1)})
+    tickLines.push({style:line(project(-0.45,v,0,r),project(0.45,v,0,r),'#4ADE80',1)})
+    tickLines.push({style:line(project(-0.45,0,v,r),project(0.45,0,v,r),'#60A5FA',1)})
+    if(v!==0){
+      tickLabels.push({text:String(v),style:{left:(px.x-11)+'px',top:(px.y+3)+'px',color:'#F87171'}})
+      tickLabels.push({text:String(v),style:{left:(py.x-16)+'px',top:(py.y+3)+'px',color:'#4ADE80'}})
+      tickLabels.push({text:String(v),style:{left:(pz.x+5)+'px',top:(pz.y-8)+'px',color:'#60A5FA'}})
+    }
+  })
+  tickLabels.push({text:'0',style:{left:(CX+5)+'px',top:(CY+3)+'px',color:'#F8FAFC'}})
+  const axisLabels=[
+    {text:'+X',style:{left:(project(r,0,0,r).x+5)+'px',top:(project(r,0,0,r).y+1)+'px',color:'#F87171'}},
+    {text:'−X',style:{left:(project(-r,0,0,r).x-22)+'px',top:(project(-r,0,0,r).y-17)+'px',color:'#F87171'}},
+    {text:'+Y',style:{left:(project(0,r,0,r).x-22)+'px',top:(project(0,r,0,r).y+1)+'px',color:'#4ADE80'}},
+    {text:'−Y',style:{left:(project(0,-r,0,r).x+5)+'px',top:(project(0,-r,0,r).y-17)+'px',color:'#4ADE80'}},
+    {text:'+Z',style:{left:(project(0,0,r,r).x+5)+'px',top:(project(0,0,r,r).y-7)+'px',color:'#60A5FA'}},
+    {text:'−Z',style:{left:(project(0,0,-r,r).x+5)+'px',top:(project(0,0,-r,r).y-7)+'px',color:'#60A5FA'}}
+  ]
+  return {axisLines,tickLines,tickLabels,axisLabels}
+}
+export default {
+  private:{running:false,hasSample:false,statusText:'待启动',message:'',axisRange:10,axisLines:[],tickLines:[],tickLabels:[],axisLabels:[],guides:[],vectorStyle:{},pointStyle:{},xText:'—',yText:'—',zText:'—',magnitudeText:'—',hzText:'0.0',sampleCount:0,xBar:{},yBar:{},zBar:{}},
+  onInit(){this.updateChart()},
+  onShow(){pageVisible=true},
+  onHide(){pageVisible=false;this.stopTest()},
+  onDestroy(){pageVisible=false;this.stopTest()},
+  updateChart(){const chart=makeChart(this.axisRange);this.axisLines=chart.axisLines;this.tickLines=chart.tickLines;this.tickLabels=chart.tickLabels;this.axisLabels=chart.axisLabels;if(latest)this.updateVector(latest.x,latest.y,latest.z)},
+  startTest(){if(!pageVisible||this.running||resetTimer!==null)return;this.message='';pendingError='';latest=null;lastSampleAt=0;firstSampleAt=0;sampleCount=0;startedAt=Date.now();this.hasSample=false;this.xText='—';this.yText='—';this.zText='—';this.magnitudeText='—';this.sampleCount=0;this.hzText='0.0';this.xBar={};this.yBar={};this.zBar={};try{const result=startSensorSession('accelerometer','game',data=>{if(data&&[data.x,data.y,data.z].every(v=>typeof v==='number'&&isFinite(v))){const now=Date.now();if(!firstSampleAt)firstSampleAt=now;lastSampleAt=now;sampleCount++;latest={x:data.x,y:data.y,z:data.z,magnitude:Math.sqrt(data.x*data.x+data.y*data.y+data.z*data.z),at:now}}else pendingError='传感器返回异常数据'},e=>{pendingError=e.message+(e.unsubscribeError?' / '+e.unsubscribeError:'');this.running=false});if(!result.supported){this.message='加速度计接口不可用';return}this.running=true;this.statusText='采集中';startSensorUiTimer(()=>this.refreshUI(),100)}catch(e){this.running=false;this.statusText='订阅失败';this.message=String(e)}},
+  stopTest(){stopSensorUiTimer();const released=stopSensorSession();this.running=false;if(resetTimer!==null){clearTimeout(resetTimer);resetTimer=null}this.statusText=released?'已停止':'退订失败';if(!released)this.message='传感器资源释放失败，请重试';},
+  toggleTest(){if(this.running)this.stopTest();else this.startTest()},
+  resetTest(){this.stopTest();latest=null;lastSampleAt=0;firstSampleAt=0;sampleCount=0;this.axisRange=10;this.updateChart();this.hasSample=false;this.xText='—';this.yText='—';this.zText='—';this.magnitudeText='—';this.hzText='0.0';this.sampleCount=0;this.xBar={};this.yBar={};this.zBar={};this.statusText='重置中';this.message='';if(resetTimer!==null)clearTimeout(resetTimer);resetTimer=setTimeout(()=>{resetTimer=null;if(pageVisible)this.startTest()},500)},
+  cycleRange(){const i=ranges.indexOf(this.axisRange);this.axisRange=ranges[(i+1)%ranges.length];this.updateChart();if(latest)this.updateVector(latest.x,latest.y,latest.z)},
+  setBar(value,color){const maxWidth=110,v=Math.max(-this.axisRange,Math.min(this.axisRange,value)),width=Math.abs(v)/this.axisRange*maxWidth;return {left:(v<0?110-width:110)+'px',width:width+'px',backgroundColor:color}},
+  updateVector(x,y,z){const r=this.axisRange,end=project(x,y,z,r),pXY=project(x,y,0,r),pX=project(x,0,0,r),pY=project(0,y,0,r);this.vectorStyle=line(project(0,0,0,r),end,'#FACC15',4);this.pointStyle={left:(end.x-5)+'px',top:(end.y-5)+'px'};this.guides=[{style:line(end,pXY,'#94A3B8',1,0.55)},{style:line(pXY,pX,'#F87171',1,0.35)},{style:line(pXY,pY,'#4ADE80',1,0.35)}];this.xBar=this.setBar(x,'#F87171');this.yBar=this.setBar(y,'#4ADE80');this.zBar=this.setBar(z,'#60A5FA')},
+  refreshUI(){const sampleError=pendingError;pendingError='';if(sampleError)this.message=sampleError;const age=Date.now()-(lastSampleAt||startedAt);if(this.running&&age>2000){this.statusText='数据超时';if(!sampleError)this.message='无新数据，采集保持运行';return}if(!latest)return;const sample=latest;this.hasSample=true;this.statusText='采集中';this.xText=sample.x.toFixed(2);this.yText=sample.y.toFixed(2);this.zText=sample.z.toFixed(2);this.magnitudeText=sample.magnitude.toFixed(2);this.sampleCount=sampleCount;this.hzText=sampleCount>1&&lastSampleAt>firstSampleAt?((sampleCount-1)*1000/(lastSampleAt-firstSampleAt)).toFixed(1):'0.0';this.updateVector(sample.x,sample.y,sample.z);this.message=sampleError|| (Math.max(Math.abs(sample.x),Math.abs(sample.y),Math.abs(sample.z))>this.axisRange?'超量程：数值未缩放':'')},
+  goBack(){this.stopTest();router.back()}
+}
+</script>
+<style>
+.page { width:336px;height:480px;padding-left:12px;padding-right:12px;background-color:#0B1119;flex-direction:column;align-items:center; }
+.header { width:312px;height:34px;flex-direction:row;align-items:center;justify-content:space-between; }.back { color:#94A3B8;font-size:18px; }.title { color:#F1F5F9;font-size:23px;font-weight:bold; }.status { color:#4ADE80;font-size:15px; }
+.plot { position:relative;width:312px;height:224px;background-color:#101923;border-radius:10px;overflow:hidden;flex-shrink:0; }.line,.tick,.guide { position:absolute;transform-origin:50% 50%; }.tick { opacity:0.75; }.guide { }.tick-label,.axis-label,.range-label { position:absolute;font-size:10px; }.axis-label { font-size:13px;font-weight:bold; }.range-label { left:6px;top:5px;color:#64748B;font-size:13px; }.origin { position:absolute;left:152px;top:108px;width:8px;height:8px;border-radius:4px;background-color:#FFFFFF; }.vector { }.point { position:absolute;width:10px;height:10px;border-radius:5px;background-color:#FACC15; }
+.range-button { width:312px;height:25px;text-align:center;color:#94A3B8;font-size:15px; }.axis-row { width:312px;height:31px;flex-direction:row;align-items:center; }.axis-name { width:20px;font-size:17px;font-weight:bold; }.axis-value { width:58px;font-size:17px;text-align:right;margin-right:8px; }.x { color:#F87171; }.y { color:#4ADE80; }.z { color:#60A5FA; }.bar-track { position:relative;width:220px;height:12px;border-radius:6px;background-color:#273341; }.bar-zero { position:absolute;left:109px;top:0;width:2px;height:12px;background-color:#F8FAFC; }.bar-fill { position:absolute;top:2px;height:8px;border-radius:4px; }.x-fill { background-color:#F87171; }.y-fill { background-color:#4ADE80; }.z-fill { background-color:#60A5FA; }
+.magnitude { width:312px;height:23px;text-align:center;color:#FACC15;font-size:18px; }.metrics { width:312px;height:20px;text-align:center;color:#CBD5E1;font-size:15px; }.message { width:312px;height:20px;text-align:center;color:#F87171;font-size:14px; }.buttons { width:312px;height:35px;flex-direction:row;align-items:center;justify-content:space-between; }.button { width:98px;height:32px;border-radius:8px;text-align:center;background-color:#233B42;color:#5EEAD4;font-size:18px; }
+</style>

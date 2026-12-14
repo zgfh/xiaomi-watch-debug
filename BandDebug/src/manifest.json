@@ -1,8 +1,8 @@
 {
   "package": "com.daozzg.banddebug",
   "name": "BandDebug",
-  "versionName": "0.7.0",
-  "versionCode": 17,
+  "versionName": "0.7.4",
+  "versionCode": 21,
   "icon": "/common/icon.png",
   "deviceTypeList": ["watch"],
   "minPlatformVersion": 1000,
@@ -15,6 +15,7 @@
     {"name": "system.battery"},
     {"name": "system.vibrator"},
     {"name": "system.sensor"},
+    {"name": "system.router"},
     {"name": "system.bluetooth.ble"},
     {"name": "system.brightness"},
     {"name": "system.alarm"},
@@ -51,6 +52,18 @@
     "entry": "pages/index",
     "pages": {
       "pages/index": {
+        "component": "index"
+      },
+      "pages/accelerometer": {
+        "component": "index"
+      },
+      "pages/tilt": {
+        "component": "index"
+      },
+      "pages/gyroscope": {
+        "component": "index"
+      },
+      "pages/gesture": {
         "component": "index"
       }
     }

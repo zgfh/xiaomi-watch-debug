@@ -131,7 +131,7 @@ function startRequestTimerTest(options) {
     record(runId, 'background.app.request.begin', { startedAt, seconds, timerOffsets })
     try {
       request.download({
-        url: 'http://xiaomi-watch.t.daozzg.com/debug/data?seconds=' + seconds,
+        url: 'http://watch.c.daozzg.com/debug/data?seconds=' + seconds,
         filename: 'banddebug-app-background-stream.txt',
         success(response) {
           const current = activeTest
@@ -276,7 +276,7 @@ function startBackgroundPolling(options) {
     record('background-poll', 'background.poll.keepalive.start', { at: Date.now(), seconds: 180 })
     try {
       request.download({
-        url: 'http://xiaomi-watch.t.daozzg.com/debug/data?seconds=180',
+        url: 'http://watch.c.daozzg.com/debug/data?seconds=180',
         filename: 'banddebug-background-poll-stream.txt',
         success(response) {
           const token = response && response.token

@@ -1,6 +1,6 @@
 # 服务端与透传接口
 
-本项目默认服务端地址为 https://xiaomi-watch.t.daozzg.com，需在现有服务端实现以下两个接口。该地址下是否已经存在这些接口未验证。
+本项目主调试 API 当前仍配置为 https://xiaomi-watch.t.daozzg.com。2026-12-10 实测 HTTP/HTTPS 的 `/api/debug/ping` 均返回 404；`watch.c.daozzg.com` 也未提供 `/api/debug` 路由，主 API 暂无可直接切换的入口。息屏保活用 `/debug/data` 已改为 `http://watch.c.daozzg.com`，该路径实测返回 200。
 
 ## GET /api/debug/script?runtime=js
 

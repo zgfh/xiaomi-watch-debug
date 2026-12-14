@@ -1,0 +1,37 @@
+<template>
+  <div class="page">
+    <div class="header"><text class="back" onclick="goBack">返回</text><text class="title">手势识别测试</text></div>
+    <text class="direction" if="{{direction === '准备中'}}">···</text>
+    <text class="direction" if="{{direction === '停止'}}">●</text>
+    <text class="direction" if="{{direction === '前'}}">↑</text>
+    <text class="direction" if="{{direction === '后'}}">↓</text>
+    <text class="direction" if="{{direction === '左'}}">←</text>
+    <text class="direction" if="{{direction === '右'}}">→</text>
+    <text class="direction" if="{{direction === '前左'}}">↖</text>
+    <text class="direction" if="{{direction === '前右'}}">↗</text>
+    <text class="direction" if="{{direction === '后左'}}">↙</text>
+    <text class="direction" if="{{direction === '后右'}}">↘</text>
+    <text class="label">{{direction}}</text>
+    <text class="hint">开始时保持自然姿势片刻</text>
+    <text class="error">{{errorText}}</text>
+    <div class="buttons"><text class="button" onclick="toggleTest">{{running ? '停止' : '开始识别'}}</text></div>
+  </div>
+</template>
+<script>
+import router from '@system.router'
+import { startSensorSession, stopSensorSession, startSensorUiTimer, stopSensorUiTimer } from '../../common/sensor-manager.js'
+import { createDirectionRecognizer } from '../../common/gesture-recognition.js'
+const recognizer=createDirectionRecognizer()
+let pageVisible=false,latestDirection='准备中'
+export default {
+  private:{running:false,direction:'准备中',errorText:''},
+  onShow(){pageVisible=true},onHide(){pageVisible=false;this.stopTest()},onDestroy(){pageVisible=false;this.stopTest()},
+  startTest(){if(!pageVisible||this.running)return;this.errorText='';recognizer.reset();latestDirection='准备中';this.direction='准备中';try{const result=startSensorSession('accelerometer','game',data=>{latestDirection=recognizer.sample(data)},e=>{this.running=false;this.errorText=e.message+(e.unsubscribeError?' / '+e.unsubscribeError:'')});if(!result.supported){this.errorText='加速度计接口不可用';return}this.running=true;startSensorUiTimer(()=>{this.direction=latestDirection},100)}catch(e){this.running=false;this.errorText=String(e)}},
+  stopTest(){stopSensorUiTimer();const ok=stopSensorSession();this.running=false;if(!ok)this.errorText='传感器资源释放失败'},
+  toggleTest(){if(this.running)this.stopTest();else this.startTest()},
+  goBack(){this.stopTest();router.back()}
+}
+</script>
+<style>
+.page { width:336px;height:480px;padding:12px;background-color:#0B1119;flex-direction:column;align-items:center; }.header { width:312px;height:42px;flex-direction:row;align-items:center;justify-content:space-between; }.back { color:#94A3B8;font-size:18px; }.title { color:#F1F5F9;font-size:23px;font-weight:bold; }.direction { height:190px;margin-top:45px;color:#5EEAD4;font-size:150px;text-align:center; }.label { height:50px;color:#F8FAFC;font-size:42px;font-weight:bold;text-align:center; }.hint { width:300px;height:28px;margin-top:12px;color:#94A3B8;font-size:16px;text-align:center; }.error { width:300px;height:25px;color:#F87171;font-size:14px;text-align:center; }.buttons { width:312px;height:52px;margin-top:18px;align-items:center;justify-content:center; }.button { width:260px;height:44px;border-radius:10px;background-color:#233B42;color:#5EEAD4;text-align:center;font-size:20px; }
+</style>

@@ -21,9 +21,6 @@ jobs:
           - name: BandDebug
             project: BandDebug
             artifact: banddebug-rpk
-          - name: BandDebug Face bridge
-            project: BandDebugFace/quickapp
-            artifact: banddebug-face-bridge-rpk
     defaults:
       run:
         working-directory: ${{ matrix.project }}
@@ -115,3 +112,40 @@ jobs:
             BandDebugWeb-0.2.0/banddebugweb
             BandDebugWeb-0.2.0/banddebugweb-ci.tar.gz
           if-no-files-found: error
+
+
+  dev-release:
+    name: Publish standardized dev assets
+    if: github.event_name != 'pull_request' && github.ref_name == 'main'
+    needs: [quickapps, face-package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: banddebug-rpk
+          path: raw/base
+      - uses: actions/download-artifact@v4
+        with:
+          name: banddebug-face-windows-native
+          path: raw/face
+      - name: Normalize asset names
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          base="$(find raw/base -type f -name '*.rpk' -print -quit)"
+          face="$(find raw/face -type f -name '*.face' -print -quit)"
+          test -n "$base" && test -n "$face"
+          short="${GITHUB_SHA:0:7}"
+          cp "$base" "release/BandDebug-dev-${short}.rpk"
+          cp "$face" "release/BandDebugFace-dev-${short}.face"
+      - name: Create dev prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="dev-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" \
+            --title "BandDebug dev ${GITHUB_SHA::7}" --prerelease \
+            --notes "Automated development build from ${GITHUB_SHA}."
